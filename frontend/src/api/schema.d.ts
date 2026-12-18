@@ -2007,10 +2007,23 @@ export interface components {
             late_events_last_hour: number;
             /** Format: int64 */
             open_alerts: number;
+            /** @description Open alerts per severity (critical, high, medium, low). */
+            open_by_severity: {
+                [key: string]: number;
+            };
             /** Format: int64 */
             open_critical: number;
             /** Format: int64 */
             pending_deliveries: number;
+            /**
+             * Format: double
+             * @description Median and p95 time from incident creation to resolution, incidents resolved in the last 30 days.
+             */
+            resolution_p50_secs?: number | null;
+            /** Format: double */
+            resolution_p95_secs?: number | null;
+            /** Format: int64 */
+            resolved_incidents_30d: number;
             sources: components["schemas"]["SourceStatus"][];
         };
         SourceStatus: {

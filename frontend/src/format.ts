@@ -59,3 +59,10 @@ export function stateClass(s?: string | null): string {
       return 'unknown'
   }
 }
+
+export function duration(secs: number): string {
+  if (secs < 60) return `${Math.round(secs)}s`
+  if (secs < 3600) return `${Math.round(secs / 60)}m`
+  if (secs < 86400) return `${(secs / 3600).toFixed(1)}h`
+  return `${(secs / 86400).toFixed(1)}d`
+}

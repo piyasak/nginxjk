@@ -22,7 +22,8 @@ const service = ref<S['ServiceDetail'] | null>(null)
 const drain = ref<{ node: S['Node']; res: S['DrainPreviewResponse'] } | null>(null)
 const token = ref<S['EnrollmentToken'] | null>(null)
 const error = ref<string | null>(null)
-const ops = reactive({ replicas: 1, image: '', tokenKind: 'agent', ttl: 30, managerRef: '' })
+const ops = reactive({ replicas: 1, image: '', tokenKind: 'agent', ttl: 30, managerRef: '', routeHost: '', routePort: 80, endpointMode: 'vip' })
+const notice = ref<string | null>(null)
 const newCluster = reactive({ name: '', environment: 'development', simulated: session.me?.profile === 'demo' })
 
 const cluster = computed(() => clusters.value.find((c) => c.id === selected.value) ?? null)
@@ -67,6 +68,30 @@ async function openService(id: string) {
   service.value = (await api.get<S['ServiceDetail']>(`/api/v1/services/${id}`)).data
   ops.replicas = service.value.replicas ?? 1
   ops.image = service.value.image
+}
+
+const servicePorts = computed(() => {
+  const ports = (service.value?.published_ports ?? []) as unknown as { target_port: number; published_port: number }[]
+  return Array.isArray(ports) ? ports : []
+})
+
+async function routeService() {
+  if (!service.value) return
+  error.value = null
+  notice.value = null
+  try {
+    const pool = await api.post<S['Pool']>('/api/v1/pools', {
+      name: `${service.value.name}-${ops.routePort}`,
+      kind: 'swarm',
+      service_id: service.value.id,
+      service_port: ops.routePort,
+      endpoint_mode: ops.endpointMode,
+    })
+    await api.post('/api/v1/routes', { host: ops.routeHost, prefix: '/', pool_id: pool.data.id })
+    notice.value = `Draft route ${ops.routeHost} → ${service.value.name}:${ops.routePort} created. Review and publish it from Routes; publish is blocked if the proxy has no network path to the service.`
+  } catch (e) {
+    error.value = errorText(e)
+  }
 }
 
 async function propose(body: Record<string, unknown>) {
@@ -120,6 +145,7 @@ async function approveManager() {
 <template>
   <h1>Swarm</h1>
   <ErrorBanner :error="error" />
+  <div v-if="notice" class="notice" data-testid="notice">{{ notice }}</div>
   <div class="row" style="margin-bottom: 12px">
     <label>Cluster
       <select v-model="selected" data-testid="cluster-select" @change="service = null; loadCluster()">
@@ -182,6 +208,13 @@ async function approveManager() {
             Propose rollback
           </button>
         </div>
+        <form v-if="can('save_route_draft')" class="row" style="margin-bottom: 12px" data-testid="route-service" @submit.prevent="routeService">
+          <label>Route host <input v-model="ops.routeHost" name="route_host" placeholder="app.example.test" required /></label>
+          <label>Service port <input v-model.number="ops.routePort" name="route_port" type="number" min="1" max="65535" list="svc-ports" /></label>
+          <datalist id="svc-ports"><option v-for="p in servicePorts" :key="p.target_port" :value="p.target_port" /></datalist>
+          <label>Endpoint <select v-model="ops.endpointMode"><option value="vip">service VIP (shared overlay)</option><option value="published">approved published port</option></select></label>
+          <button type="submit" class="secondary">Create draft route</button>
+        </form>
         <h3>Tasks</h3>
         <table>
           <thead><tr><th>Slot</th><th>Node</th><th>State</th><th>Desired</th><th>Image</th><th>Message</th></tr></thead>

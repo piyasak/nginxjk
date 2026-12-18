@@ -6672,7 +6672,9 @@
           "pending_deliveries",
           "exhausted_deliveries",
           "sources",
-          "coverage_gaps"
+          "coverage_gaps",
+          "open_by_severity",
+          "resolved_incidents_30d"
         ],
         "properties": {
           "coverage_gaps": {
@@ -6711,11 +6713,41 @@
             "type": "integer",
             "format": "int64"
           },
+          "open_by_severity": {
+            "type": "object",
+            "description": "Open alerts per severity (critical, high, medium, low).",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "open_critical": {
             "type": "integer",
             "format": "int64"
           },
           "pending_deliveries": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolution_p50_secs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Median and p95 time from incident creation to resolution, incidents resolved in the last 30 days."
+          },
+          "resolution_p95_secs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "resolved_incidents_30d": {
             "type": "integer",
             "format": "int64"
           },

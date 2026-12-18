@@ -247,6 +247,17 @@ async fn soc04_incident_lifecycle_and_append_only_history() {
         .body["version"]
         .as_i64()
         .unwrap();
+    // SOC-06: time to resolution is reported once an incident is resolved.
+    let m = admin.get("/api/v1/soc/metrics").await.ok(200).body;
+    assert_eq!(m["resolved_incidents_30d"], 1, "{m}");
+    assert!(m["resolution_p50_secs"].as_f64().unwrap() >= 0.0);
+    assert_eq!(
+        m["open_by_severity"]["critical"].as_i64().unwrap()
+            + m["open_by_severity"]["high"].as_i64().unwrap()
+            + m["open_by_severity"]["medium"].as_i64().unwrap()
+            + m["open_by_severity"]["low"].as_i64().unwrap(),
+        m["open_alerts"].as_i64().unwrap()
+    );
     admin
         .post(&format!("/api/v1/incidents/{id}/notes"), json!({"note": "Confirmed with owner; token=abc should be redacted"}))
         .await

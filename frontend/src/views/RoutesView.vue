@@ -76,6 +76,20 @@ async function save() {
   }
 }
 
+async function duplicate(r: S['Route']) {
+  const host = prompt('Host for the copy', r.host)
+  if (!host) return
+  const prefix = prompt('Path prefix for the copy', r.prefix) ?? r.prefix
+  error.value = null
+  try {
+    await api.post(`/api/v1/routes/${r.id}/duplicate`, { host, prefix })
+    notice.value = `Draft copy created for ${host}${prefix}.`
+    await load()
+  } catch (e) {
+    error.value = errorText(e)
+  }
+}
+
 async function archive(r: S['Route']) {
   const res = await api.get<S['Route']>(`/api/v1/routes/${r.id}`)
   try {
@@ -142,6 +156,7 @@ async function proposePublish() {
         <td>
           <template v-if="editable">
             <button class="secondary" @click="edit(r)">Edit</button>
+            <button class="secondary" @click="duplicate(r)">Duplicate</button>
             <button class="secondary" @click="archive(r)">Archive</button>
           </template>
         </td>

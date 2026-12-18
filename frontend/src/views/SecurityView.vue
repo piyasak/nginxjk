@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, errorText, qs, type S } from '../api/client'
 import { can, session } from '../session'
 import { useLive } from '../live'
-import { ago, dt } from '../format'
+import { ago, dt, duration } from '../format'
 import ErrorBanner from '../components/ErrorBanner.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import SimBadge from '../components/SimBadge.vue'
@@ -19,15 +19,18 @@ const rules = ref<S['Rule'][]>([])
 const metrics = ref<S['SocMetrics'] | null>(null)
 const error = ref<string | null>(null)
 const af = reactive({ status: 'open', severity: '' })
-const ef = reactive({ q: '', kind: '', source: '', severity: '', request_id: '', include_simulated: session.me?.profile === 'demo' })
+const ef = reactive({ from: '', to: '', q: '', kind: '', source: '', severity: '', request_id: '', include_simulated: session.me?.profile === 'demo' })
 
 async function loadAlerts() {
   alerts.value = (await api.get<S['Alert'][]>(`/api/v1/alerts${qs({ status: af.status, severity: af.severity })}`)).data
 }
+// datetime-local inputs are interpreted as UTC, as the search is defined in UTC.
+const utc = (v: string) => (v ? `${v}:00Z` : null)
+
 async function loadEvents(more = false) {
   const page = (
     await api.get<S['Page_Event']>(
-      `/api/v1/events${qs({ q: ef.q, kind: ef.kind, source: ef.source, severity: ef.severity, request_id: ef.request_id, include_simulated: ef.include_simulated, cursor: more ? nextCursor.value : null, limit: 100 })}`,
+      `/api/v1/events${qs({ from: utc(ef.from), to: utc(ef.to), q: ef.q, kind: ef.kind, source: ef.source, severity: ef.severity, request_id: ef.request_id, include_simulated: ef.include_simulated, cursor: more ? nextCursor.value : null, limit: 100 })}`,
     )
   ).data
   events.value = more ? [...events.value, ...page.items] : page.items
@@ -87,10 +90,18 @@ async function demoEvents() {
   <h1>Security</h1>
   <ErrorBanner :error="error" />
   <div v-if="metrics" class="grid" style="margin-bottom: 16px" data-testid="soc-metrics">
-    <div class="stat"><div class="muted small">Open alerts</div><div class="value">{{ metrics.open_alerts }}</div><div class="small">{{ metrics.open_critical }} critical</div></div>
+    <div class="stat">
+      <div class="muted small">Open alerts</div><div class="value">{{ metrics.open_alerts }}</div>
+      <div class="small">{{ Object.entries(metrics.open_by_severity).map(([k, v]) => `${v} ${k}`).join(' · ') }}</div>
+    </div>
     <div class="stat"><div class="muted small">Events (1h)</div><div class="value">{{ metrics.events_last_hour }}</div><div class="small">{{ metrics.late_events_last_hour }} late</div></div>
     <div class="stat"><div class="muted small">Detection latency p95</div><div class="value">{{ metrics.detection_latency_p95_secs != null ? `${metrics.detection_latency_p95_secs.toFixed(1)}s` : '—' }}</div></div>
     <div class="stat"><div class="muted small">Ingest lag p95</div><div class="value">{{ metrics.ingest_lag_p95_secs != null ? `${metrics.ingest_lag_p95_secs.toFixed(1)}s` : '—' }}</div></div>
+    <div class="stat" data-testid="ttr">
+      <div class="muted small">Time to resolution (30 days)</div>
+      <div class="value">{{ metrics.resolution_p50_secs != null ? duration(metrics.resolution_p50_secs) : '—' }}</div>
+      <div class="small">p95 {{ metrics.resolution_p95_secs != null ? duration(metrics.resolution_p95_secs) : '—' }} · {{ metrics.resolved_incidents_30d }} resolved</div>
+    </div>
     <div class="stat"><div class="muted small">Coverage gaps</div><div class="value" :class="{ 'diff-remove': metrics.coverage_gaps > 0 }">{{ metrics.coverage_gaps }}</div></div>
     <div class="stat"><div class="muted small">Notifications</div><div class="value">{{ metrics.pending_deliveries }}</div><div class="small">{{ metrics.exhausted_deliveries }} exhausted</div></div>
   </div>
@@ -149,6 +160,8 @@ async function demoEvents() {
 
   <template v-if="tab === 'events'">
     <form class="row" style="margin-bottom: 8px" @submit.prevent="loadEvents()">
+      <label>From (UTC) <input v-model="ef.from" type="datetime-local" name="from" /></label>
+      <label>To (UTC) <input v-model="ef.to" type="datetime-local" name="to" /></label>
       <label>Text <input v-model="ef.q" name="q" /></label>
       <label>Kind <input v-model="ef.kind" /></label>
       <label>Source <input v-model="ef.source" /></label>

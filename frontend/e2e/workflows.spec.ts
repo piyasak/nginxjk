@@ -179,6 +179,11 @@ test('SW-01 enroll a fixture agent over mTLS, see simulated inventory and scale 
   await expect(page.getByTestId('services-table')).toContainText('demo_web', { timeout: 20_000 })
   await expect(page.getByTestId('services-table')).toContainText('simulated')
   await page.getByTestId('services-table').getByRole('row', { name: /demo_web/ }).click()
+  // SW-02: a draft route from the selected service and port.
+  await page.locator('input[name=route_host]').fill('svc.e2e.test')
+  await page.locator('input[name=route_port]').fill('8080')
+  await page.getByTestId('route-service').getByRole('button', { name: 'Create draft route' }).click()
+  await expect(page.getByTestId('notice')).toContainText('svc.e2e.test')
   await page.getByTestId('replicas').fill('3')
   await page.getByTestId('propose-scale').click()
   await expect(page).toHaveURL(/\/changes\//)
@@ -223,6 +228,9 @@ test('SOC-01 simulated events raise alerts that are acknowledged and worked as a
   const history = page.getByTestId('incident-history')
   await expect(history).toContainText('investigating → resolved')
   await expect(history).not.toContainText('supersecretvalue123')
+  // SOC-06: the resolved incident feeds time to resolution.
+  await nav(page, 'Security')
+  await expect(page.getByTestId('ttr')).toContainText('1 resolved')
 })
 
 test('AU-01 audit log records allowed and denied actions', async ({ page }) => {

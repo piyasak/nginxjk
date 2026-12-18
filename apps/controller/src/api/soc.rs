@@ -926,6 +926,12 @@ pub struct SocMetrics {
     pub exhausted_deliveries: i64,
     pub sources: Vec<SourceStatus>,
     pub coverage_gaps: i64,
+    /// Open alerts per severity (critical, high, medium, low).
+    pub open_by_severity: std::collections::BTreeMap<String, i64>,
+    /// Median and p95 time from incident creation to resolution, incidents resolved in the last 30 days.
+    pub resolution_p50_secs: Option<f64>,
+    pub resolution_p95_secs: Option<f64>,
+    pub resolved_incidents_30d: i64,
 }
 
 #[utoipa::path(get, path = "/api/v1/soc/metrics", tag = "soc", responses((status = 200, body = SocMetrics)))]
@@ -964,7 +970,29 @@ pub async fn soc_metrics(State(state): State<AppState>, p: Principal) -> ApiResu
     .fetch_all(&state.db)
     .await?;
     let coverage_gaps = sources.iter().filter(|s| s.gap_open).count() as i64;
+    let by_sev: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT severity, COUNT(*) FROM alerts WHERE status = 'open' AND ($1::uuid[] IS NULL OR cluster_id = ANY($1)) GROUP BY severity",
+    )
+    .bind(&scope)
+    .fetch_all(&state.db)
+    .await?;
+    let mut open_by_severity: std::collections::BTreeMap<String, i64> =
+        ["critical", "high", "medium", "low"].into_iter().map(|s| (s.to_string(), 0)).collect();
+    open_by_severity.extend(by_sev);
+    let (resolution_p50_secs, resolution_p95_secs, resolved_incidents_30d): (Option<f64>, Option<f64>, i64) = sqlx::query_as(
+        "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d), percentile_cont(0.95) WITHIN GROUP (ORDER BY d), COUNT(*) FROM (
+           SELECT EXTRACT(EPOCH FROM (resolved_at - created_at))::float8 AS d FROM incidents
+           WHERE resolved_at IS NOT NULL AND resolved_at > $1 AND ($2::uuid[] IS NULL OR cluster_id = ANY($2))) t",
+    )
+    .bind(now - chrono::Duration::days(30))
+    .bind(&scope)
+    .fetch_one(&state.db)
+    .await?;
     Ok(Json(SocMetrics {
+        open_by_severity,
+        resolution_p50_secs,
+        resolution_p95_secs,
+        resolved_incidents_30d,
         events_last_hour,
         late_events_last_hour,
         ingest_lag_p95_secs,
