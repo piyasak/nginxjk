@@ -1,0 +1,59 @@
+# Threat model
+
+Scope: the P0 pilot of RustGate. One controller, one gateway proxy, one Swarm cluster with a manager-side agent, and Falco collectors. Method: assets, trust boundaries, then threats grouped by STRIDE, each with its mitigation and the test that checks it.
+
+## Assets
+
+| Asset | Why it matters |
+|---|---|
+| Swarm manager API access (held by the agent) | Equivalent to root on the cluster |
+| Route configuration and the active proxy snapshot | Controls where public traffic goes |
+| TLS private keys, webhook signing secrets, internal CA key | Allow impersonating services or the controller |
+| Master key file | Decrypts all of the above |
+| Accounts, sessions and role grants | Gate every mutation |
+| Audit log and incident history | Evidence; must not be altered |
+| Telemetry and evidence | May contain secrets from logs; drive alerts |
+
+## Trust boundaries
+
+1. Browser ↔ console API: session cookie plus CSRF token, over HTTPS outside loopback.
+2. Controller ↔ proxy admin API: a bearer token on a private network.
+3. Controller ↔ agent and collector: mutual TLS with an internal CA. The certificate CN is `{kind}:{id}`, and every request is checked against the database.
+4. Agent ↔ Swarm manager API: an explicit endpoint only. No generic Docker API forwarding.
+5. Proxy ↔ upstreams: only addresses inside approved networks.
+6. Untrusted data entering the system: log lines, Falco output, service labels, imported names, forwarded headers, webhook responses.
+
+## Threats and mitigations
+
+| # | Threat (STRIDE) | Mitigation | Verified by |
+|---|---|---|---|
+| T1 | **S**: password guessing on the console | Argon2id hashes. Throttling at 5 failures per user or 20 per source in 15 minutes (429). AUTH-01 alert at 10 failures in 5 minutes | `ac03_sessions_throttling_csrf_and_auth01`, `argon2id_roundtrip` |
+| T2 | **S**: session theft or CSRF | HttpOnly, SameSite=Strict, Secure cookies (configurable only for local HTTP). Double-submit CSRF on every mutation. 30 min idle and 12 h absolute expiry. Logout and disabling a user revoke the session server-side | `ac03_…`, e2e `AC-02` |
+| T3 | **E**: a lower role mutates routes or Swarm | Deny-by-default RBAC evaluated server-side for each resource scope. The UI hides controls only as a hint. Denials are audited | `ac01_roles_enforced_server_side_and_denials_audited`, domain `deny_by_default`, `scoped_grants_do_not_leak` |
+| T4 | **E**: one person pushes a risky production change | Production changes need an independent eligible approver. Approval is bound to the change digest (operation, resource, payload, base version) and expires after 15 min. Self-approval is refused and drift invalidates the approval | `ap01_two_person_approval_digest_drift_and_expiry`, e2e `AP-01` |
+| T5 | **T**: replayed or duplicated execution | `Idempotency-Key` is required. A reused key with a different request returns 409. Jobs are queued once per change | `px06_execute_is_idempotent` |
+| T6 | **T**: a malformed or hostile snapshot breaks the data plane | The proxy validates the whole snapshot before an atomic swap. A rejected snapshot keeps the active revision. The snapshot on disk is digest-verified on restart | `px06_rejected_snapshot_keeps_active_revision`, `restart_loads_verified_snapshot_and_refuses_corrupt_one` |
+| T7 | **I/T**: SSRF through upstream targets (metadata service, management network) | Targets must resolve inside approved CIDRs. Link-local and metadata addresses are blocked even when approved. Loopback and management networks are blocked unless explicitly approved | `px02_blocks_metadata_even_when_approved`, `px02_loopback_and_management_blocked`, `m1_route_publish_reject…` |
+| T8 | **S**: a client forges X-Forwarded-For to bypass CIDR rules or rate limits | The forwarded chain is walked right-to-left only through configured trusted proxies | `px04_cidr_rate_limit_and_forged_forwarding`, `px04_forged_header_from_untrusted_client_is_ignored` |
+| T9 | **D**: request floods or large bodies | Per-client token-bucket rate limits (429), a maximum body size (413), timeouts (504), no automatic retries | `px04_…`, `px02_request_body_limit`, `px02_502_on_connection_failure_504_on_timeout_no_replay` |
+| T10 | **S/E**: a rogue agent or collector | Single-use, expiring enrollment tokens. The CSR is signed by the internal CA. The CA is distributed with the token (no trust on first use). Identity is checked per request, so revocation is immediate. Simulated inputs are rejected outside demo | `sw_enroll_inventory_scale_drain_rollout_rollback_demo`, `sw01_pilot_refuses_simulated_inputs`, e2e `SW-01` (token reuse fails) |
+| T11 | **E**: the agent is used as a general Docker remote | The agent accepts only typed commands (scale, availability, image update, rollback) with an expected version. There is no shell, exec or API passthrough. Writes are refused when inventory is stale or quorum is at risk, and manager drain is refused | `fixture_is_always_simulated_and_versions_guard_writes`, `sw04_rejects_manager_and_stale`, `sw05_unknown_state_blocks_mutation` |
+| T12 | **I**: secrets leak through logs, events, notes or diffs | Redaction of tokens, keys, cookies, query values and env secrets before persistence, in events, notes and revision diffs. TLS keys are never returned. Signing secrets are shown once | `redacts_*`, `normalizes_shell_alert_and_redacts`, `soc01_demo_scenario_is_labelled_and_redacted`, e2e `SOC-01` |
+| T13 | **T/R**: evidence or audit tampering | DB triggers make `audit_log` and `incident_history` append-only. Event de-duplication is keyed on (source, event_id) | `soc04_incident_lifecycle_and_append_only_history`, `qg_alerting_latency_and_replay_dedupe` |
+| T14 | **I**: cross-scope data leakage in event search | Every query is filtered by cluster scope, and forced-cluster sources cannot attribute events to other clusters' services | `soc_falco_to_alert_dedupe…`, domain `scoped_grants_do_not_leak` |
+| T15 | **S**: webhook spoofing or exfiltration | HTTPS only, host allowlist, HMAC-SHA256 signature header, bounded retries with backoff | `soc05_allowlist_https_only`, `soc05_signature_and_backoff`, `soc_falco_to_alert_dedupe_redaction_and_signed_webhook` |
+| T16 | **T**: XSS from untrusted labels, log lines or YAML | The console never uses `v-html` (an eslint error). All values render as text. A strict CSP and `X-Frame-Options: DENY` are set on every response | `DiffList` "escapes untrusted labels", eslint `vue/no-v-html` |
+| T17 | **D**: telemetry flood or collector outage | A bounded disk spool drops the oldest data and counts the drops. TEL-01 coverage gap. Batch size is capped | `soc02_spool_is_bounded_and_counts_drops`, `tel01_missing_heartbeat_opens_coverage_gap` |
+| T18 | **I**: simulated data mistaken for real | Fixtures exist only in the demo profile, are labelled `simulated` end to end, and a demo banner is shown. The pilot profile rejects simulated inputs | `sw01_pilot_refuses_simulated_inputs`, unit test "pass the simulated flag to every SimBadge", e2e `SW-01` |
+| T19 | **I**: the proxy admin API is exposed | It binds only on the private admin network (never published in Compose), requires a token of at least 32 characters, and the token file is read at start | `admin_api_requires_token` |
+| T20 | **E**: the developer's real Swarm is touched by tests | No automatic Docker connection. The live test needs an explicit endpoint, `CONFIRM=disposable` and a `rustgate.test=disposable` manager label | `docker_adapter_requires_explicit_endpoint_scheme`, `scripts/test-swarm.sh` |
+
+## Residual risks and assumptions
+
+- **The proxy admin channel uses a bearer token, not mTLS.** It relies on network isolation (D-002). An attacker on the management network who also holds the token can push snapshots, although the snapshots are still validated.
+- **The master key is a file on disk.** There is no HSM or KMS integration in P0. Anyone who obtains the host can read it and decrypt secrets.
+- **The agent necessarily holds manager-API power.** A compromised agent host is a compromised cluster. RustGate limits what the controller can ask of the agent; it cannot limit the host itself.
+- **The console has no built-in TLS.** A TLS-terminating proxy is required beyond loopback, and `RUSTGATE_COOKIE_SECURE=true` must be set.
+- **Single controller instance.** There is no HA, and jobs are executed by the one worker.
+- **The ring crypto provider is used for the agent channel** (D-008); it lacks post-quantum key exchange.
+- **Moderate npm audit findings remain** in development-only dependencies (glob/minimatch via `@vue/test-utils` → js-beautify). They are not shipped in the console bundle.

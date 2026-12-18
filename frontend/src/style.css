@@ -1,0 +1,56 @@
+:root {
+  --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #677085; --border: #d9dde5;
+  --ok: #1f7a4d; --warn: #9a6400; --bad: #b42318; --unknown: #5b6475; --accent: #2457c5;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; color: var(--text); background: var(--bg);
+}
+body { margin: 0; }
+h1 { font-size: 20px; margin: 0 0 16px; }
+h2 { font-size: 16px; margin: 24px 0 8px; }
+h3 { font-size: 14px; margin: 16px 0 8px; }
+a { color: var(--accent); }
+.layout { display: flex; min-height: 100vh; }
+.sidebar { width: 200px; background: #151b28; color: #e7ebf3; display: flex; flex-direction: column; padding: 16px 0; }
+.brand { font-weight: 700; font-size: 18px; padding: 0 16px 16px; }
+.nav-link { color: #c9d1e0; text-decoration: none; padding: 8px 16px; }
+.nav-link.router-link-exact-active, .nav-link:hover { background: #243049; color: #fff; }
+.user { margin-top: auto; padding: 16px; font-size: 13px; }
+.content { flex: 1; padding: 24px 32px; max-width: 1400px; }
+.demo-banner { background: #fff4d6; color: #6b4a00; padding: 6px 16px; font-weight: 600; text-align: center; border-bottom: 1px solid #e7c96a; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+.stat .value { font-size: 22px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: #f0f3f8; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; border: 1px solid; }
+.badge.ok { color: var(--ok); border-color: var(--ok); }
+.badge.warn { color: var(--warn); border-color: var(--warn); }
+.badge.bad { color: var(--bad); border-color: var(--bad); }
+.badge.unknown { color: var(--unknown); border-color: var(--unknown); border-style: dashed; }
+.badge.sim { color: #6b4a00; border-color: #e7c96a; background: #fff4d6; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+.row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.stack > * + * { margin-top: 8px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+label.inline { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 14px; }
+input, select, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: var(--text); }
+textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+button { font: inherit; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.secondary { background: #fff; color: var(--accent); }
+button.danger { background: var(--bad); border-color: var(--bad); }
+button.link { background: none; border: none; color: #9fb4e6; padding: 0; text-decoration: underline; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.error { background: #fdecea; color: var(--bad); border: 1px solid #f5c2bd; padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; }
+.notice { background: #eef4ff; border: 1px solid #c8d8fb; padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; }
+pre { background: #f3f5f8; padding: 8px; border-radius: 4px; overflow: auto; max-height: 360px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.login { max-width: 360px; margin: 10vh auto; }
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.tabs button { background: none; color: var(--muted); border: none; border-bottom: 2px solid transparent; border-radius: 0; }
+.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.diff-add { color: var(--ok); }
+.diff-remove { color: var(--bad); }

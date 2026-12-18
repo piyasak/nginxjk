@@ -1,0 +1,150 @@
+# RustGate local deployment. Separate networks keep the console, database, proxy admin API,
+# agent mTLS listener and application traffic apart. Nothing here mounts a Docker socket.
+#
+#   scripts/gen-secrets.sh                        # once: local secrets in deploy/secrets/
+#   docker compose -f deploy/compose.yaml up -d   # pilot stack (no fixtures)
+#   RUSTGATE_PROFILE=demo docker compose -f deploy/compose.yaml --profile demo up -d
+#
+# Ports are published on 127.0.0.1 only. Put a TLS-terminating reverse proxy in front of the
+# console before exposing it, and set RUSTGATE_COOKIE_SECURE=true there.
+name: rustgate
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=16m"]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rustgate
+      POSTGRES_DB: rustgate
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    secrets: [postgres-password]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "rustgate", "-d", "rustgate"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  controller:
+    build: { context: .., target: controller }
+    image: rustgate/controller:local
+    <<: *hardening
+    depends_on:
+      postgres: { condition: service_healthy }
+      proxy: { condition: service_healthy }
+    secrets: [master.key, proxy-admin-token, postgres-password]
+    entrypoint: ["/bin/sh", "-c"]
+    # The database URL is assembled from the secret file so the password never sits in the
+    # compose file or in another service's environment.
+    command:
+      - >-
+        RUSTGATE_DATABASE_URL="postgres://rustgate:$$(cat /run/secrets/postgres-password)@postgres:5432/rustgate"
+        exec rustgate-controller
+    environment:
+      RUSTGATE_PROFILE: ${RUSTGATE_PROFILE:-pilot}
+      RUSTGATE_MASTER_KEY_FILE: /run/secrets/master.key
+      RUSTGATE_PROXY_ADMIN_URL: http://proxy:9180
+      RUSTGATE_PROXY_ADMIN_TOKEN_FILE: /run/secrets/proxy-admin-token
+      RUSTGATE_AGENT_SERVER_NAMES: controller,localhost
+      RUSTGATE_COOKIE_SECURE: ${RUSTGATE_COOKIE_SECURE:-false}
+      RUSTGATE_WEBHOOK_ALLOWLIST: ${RUSTGATE_WEBHOOK_ALLOWLIST:-}
+      RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
+    ports:
+      - "127.0.0.1:${RUSTGATE_CONSOLE_PORT:-8088}:8088"
+    networks: [data, mgmt, agents]
+
+  proxy:
+    build: { context: .., target: proxy }
+    image: rustgate/proxy:local
+    <<: *hardening
+    secrets: [proxy-admin-token]
+    environment:
+      RUSTGATE_PROXY_ADMIN_TOKEN_FILE: /run/secrets/proxy-admin-token
+      RUSTGATE_PROXY_HTTPS: 0.0.0.0:8443
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes: [proxy-state:/var/lib/rustgate-proxy]
+    ports:
+      - "127.0.0.1:${RUSTGATE_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${RUSTGATE_HTTPS_PORT:-8443}:8443"
+    # The admin API (9180) is reachable only on the mgmt network and is never published.
+    networks: [mgmt, apps]
+
+  # ---------------------------------------------------------------- demo profile only
+  # Fixture backends and a fixture Swarm agent. Everything they produce is labelled
+  # simulated in the console; the controller must run with RUSTGATE_PROFILE=demo.
+  backend-a:
+    profiles: [demo]
+    image: python:3.13-alpine
+    command: ["sh", "-c", "mkdir -p /tmp/srv && echo 'fixture backend a' > /tmp/srv/index.html && echo ok > /tmp/srv/healthz && exec python -m http.server 8000 -d /tmp/srv"]
+    user: "65534:65534"
+    networks:
+      apps: { ipv4_address: 172.30.10.11 }
+
+  backend-b:
+    profiles: [demo]
+    image: python:3.13-alpine
+    command: ["sh", "-c", "mkdir -p /tmp/srv && echo 'fixture backend b' > /tmp/srv/index.html && echo ok > /tmp/srv/healthz && exec python -m http.server 8000 -d /tmp/srv"]
+    user: "65534:65534"
+    networks:
+      apps: { ipv4_address: 172.30.10.12 }
+
+  demo-seed:
+    profiles: [demo]
+    image: python:3.13-alpine
+    # Shares the controller's network namespace so first-admin bootstrap stays loopback-only.
+    network_mode: "service:controller"
+    depends_on:
+      controller: { condition: service_healthy }
+    volumes:
+      - ../scripts:/scripts:ro
+      - demo-state:/seed
+    command: ["python", "/scripts/demo-seed.py", "--console", "http://127.0.0.1:8088", "--dir", "/seed",
+              "--backends", "172.30.10.11:8000,172.30.10.12:8000", "--networks", "172.30.10.0/24"]
+    restart: "no"
+
+  demo-agent:
+    profiles: [demo]
+    build: { context: .., target: agent }
+    image: rustgate/agent:local
+    <<: *hardening
+    depends_on:
+      demo-seed: { condition: service_completed_successfully }
+    volumes:
+      - demo-state:/seed
+      - demo-agent:/var/lib/rustgate-agent
+    environment:
+      RUSTGATE_CONTROLLER: https://controller:8443
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        [ -f /var/lib/rustgate-agent/identity.json ] ||
+        rustgate-agent enroll --token-file /seed/enroll-token --ca-file /seed/controller-ca.pem --name demo-agent;
+        exec rustgate-agent run --fixture demo
+    networks: [agents]
+
+networks:
+  data: { internal: true }
+  mgmt: { internal: true }
+  agents: {}
+  apps:
+    ipam:
+      config: [{ subnet: 172.30.10.0/24 }]
+
+volumes:
+  pgdata: {}
+  proxy-state: {}
+  demo-state: {}
+  demo-agent: {}
+
+secrets:
+  master.key: { file: ./secrets/master.key }
+  proxy-admin-token: { file: ./secrets/proxy-admin-token }
+  postgres-password: { file: ./secrets/postgres-password }

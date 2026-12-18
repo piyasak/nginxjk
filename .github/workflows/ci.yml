@@ -1,0 +1,57 @@
+# CI uses only disposable local resources: a throwaway PostgreSQL in the runner, fixture
+# backends and the demo profile. No repository or production secrets are required.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake clang libssl-dev pkg-config postgresql-16
+      - name: Frontend dependencies
+        run: cd frontend && npm ci --no-audit --no-fund
+      - name: Lint
+        run: make lint
+      - name: Unit, API, integration and scaled quality-gate tests
+        run: make test
+      - name: OpenAPI document and types are current
+        run: make check-openapi
+      - name: Browser
+        run: cd frontend && npx playwright install --with-deps chromium
+      - name: Browser workflows (Playwright)
+        run: make e2e
+      - name: Restore drill
+        run: make restore-drill
+      - name: Live Swarm test is opt-in
+        run: |
+          # Must refuse without explicit lab configuration (exit 2), never touch a daemon.
+          set +e; scripts/test-swarm.sh; code=$?; set -e
+          test "$code" = 2
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs
+          path: |
+            .data/**/*.log
+            frontend/test-results/
+          retention-days: 7

@@ -1,0 +1,10 @@
+target/
+node_modules/
+frontend/dist/
+.data/
+*.log
+.env
+frontend/test-results/
+frontend/playwright-report/
+deploy/secrets/
+__pycache__/

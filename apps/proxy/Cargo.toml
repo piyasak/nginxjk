@@ -1,0 +1,39 @@
+[package]
+name = "rustgate-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rustgate-proxy"
+path = "src/main.rs"
+
+[dependencies]
+rustgate-domain = { workspace = true }
+rustgate-contracts = { workspace = true }
+pingora = { version = "0.9", features = ["proxy", "openssl"] }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+arc-swap = { workspace = true }
+dashmap = { workspace = true }
+axum = { workspace = true, features = ["ws"] }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+reqwest = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+log = "0.4"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+rcgen = { workspace = true }
+tokio-tungstenite = "0.24"
+futures = { workspace = true }
