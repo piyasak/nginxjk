@@ -8,48 +8,11 @@ token plus the controller CA for the fixture agent. Idempotent: re-running skips
 that are already done. Refuses to run against a non-demo profile.
 """
 import argparse
-import http.cookiejar
-import json
 import os
 import secrets
 import sys
-import urllib.error
-import urllib.request
 
-
-class Client:
-    def __init__(self, base):
-        self.base = base.rstrip("/")
-        self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(self.jar))
-        self.csrf = ""
-
-    def call(self, method, path, body=None, headers=None):
-        h = {"accept": "application/json"}
-        if self.csrf and method != "GET":
-            h["x-csrf-token"] = self.csrf
-        data = None
-        if body is not None:
-            h["content-type"] = "application/json"
-            data = json.dumps(body).encode()
-        h.update(headers or {})
-        req = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
-        try:
-            with self.opener.open(req, timeout=15) as r:
-                text = r.read().decode()
-                return r.status, (json.loads(text) if text else None), r.headers
-        except urllib.error.HTTPError as e:
-            text = e.read().decode()
-            try:
-                return e.code, json.loads(text), e.headers
-            except ValueError:
-                return e.code, text, e.headers
-
-    def must(self, method, path, body=None, headers=None, ok=(200, 201)):
-        status, data, hdrs = self.call(method, path, body, headers)
-        if status not in ok:
-            sys.exit(f"{method} {path} failed: {status} {data}")
-        return data, hdrs
+from rgclient import Client
 
 
 def write_secret(path, value):
@@ -63,6 +26,7 @@ def main():
     ap.add_argument("--console", required=True)
     ap.add_argument("--dir", required=True)
     ap.add_argument("--backends", required=True)
+    ap.add_argument("--networks", default="127.0.0.0/8", help="comma-separated CIDRs the demo backends live in")
     a = ap.parse_args()
     c = Client(a.console)
     pw_file = os.path.join(a.dir, "admin-password")
@@ -75,16 +39,15 @@ def main():
     if not os.path.exists(pw_file):
         sys.exit("controller is already bootstrapped and no admin-password file exists; seed skipped")
     password = open(pw_file).read().strip()
-    c.must("POST", "/api/v1/session", {"username": "admin", "password": password})
-    me, _ = c.must("GET", "/api/v1/session")
+    me = c.login("admin", password)
     if me["profile"] != "demo":
         sys.exit("refusing to seed: controller is not running the demo profile")
-    c.csrf = me["csrf_token"]
 
     gw = c.must("GET", "/api/v1/gateways")[0][0]
-    if "127.0.0.0/8" not in gw["approved_networks"]:
+    wanted = [n for n in a.networks.split(",") if n]
+    if not set(wanted) <= set(gw["approved_networks"]):
         g, hdrs = c.must("GET", f"/api/v1/gateways/{gw['id']}")
-        nets = sorted(set(g["approved_networks"] + ["127.0.0.0/8"]))
+        nets = sorted(set(g["approved_networks"] + wanted))
         c.must("PATCH", f"/api/v1/gateways/{gw['id']}", {"approved_networks": nets}, {"if-match": hdrs["etag"]})
 
     pools = c.must("GET", "/api/v1/pools")[0]

@@ -65,6 +65,12 @@ impl BackgroundService for Background {
 }
 
 fn main() -> anyhow::Result<()> {
+    // `rustgate-proxy healthcheck [admin-addr]` exits 0 when the admin /healthz answers 200.
+    let argv: Vec<String> = std::env::args().collect();
+    if argv.get(1).map(String::as_str) == Some("healthcheck") {
+        let addr = argv.get(2).map(String::as_str).unwrap_or("127.0.0.1:9180");
+        std::process::exit(if probe(addr, "/healthz") { 0 } else { 1 });
+    }
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,pingora=warn".into()))
         .json()
@@ -107,4 +113,18 @@ fn main() -> anyhow::Result<()> {
     server.add_service(background_service("rustgate-admin", Background { state, admin_listen: args.admin_listen }));
     tracing::info!(http = %args.http_listen, https = ?args.https_listen, "rustgate proxy starting");
     server.run_forever();
+}
+
+/// Container health probe without extra tools: plain HTTP/1.0 GET, success on status 200.
+fn probe(addr: &str, path: &str) -> bool {
+    use std::io::{Read, Write};
+    let Ok(sock) = addr.parse::<std::net::SocketAddr>() else { return false };
+    let Ok(mut s) = std::net::TcpStream::connect_timeout(&sock, std::time::Duration::from_secs(2)) else { return false };
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+    if s.write_all(format!("GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n").as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 32];
+    let n = s.read(&mut buf).unwrap_or(0);
+    std::str::from_utf8(&buf[..n]).map(|l| l.starts_with("HTTP/1.") && l.get(8..13) == Some(" 200 ")).unwrap_or(false)
 }

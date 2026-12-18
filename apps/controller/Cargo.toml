@@ -58,3 +58,4 @@ time = "0.3"
 tempfile = { workspace = true }
 rustgate-agent = { path = "../agent" }
 rustgate-collector = { path = "../collector" }
+tokio-tungstenite = "0.24"

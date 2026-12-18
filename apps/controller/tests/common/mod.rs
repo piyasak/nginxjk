@@ -246,7 +246,11 @@ impl Resp {
 
 impl Api {
     pub fn anonymous(env: &Env) -> Api {
-        Api { base: env.base.clone(), cookie: None, csrf: None, user_id: None }
+        Api::anonymous_at(&env.base)
+    }
+
+    pub fn anonymous_at(base: &str) -> Api {
+        Api { base: base.to_string(), cookie: None, csrf: None, user_id: None }
     }
 
     pub async fn send(&self, method: reqwest::Method, path: &str, body: Option<Value>, extra: &[(&str, &str)]) -> Resp {
@@ -284,7 +288,11 @@ impl Api {
     }
 
     pub async fn login(env: &Env, username: &str, password: &str) -> Result<Api, Resp> {
-        let anon = Api::anonymous(env);
+        Api::login_at(&env.base, username, password).await
+    }
+
+    pub async fn login_at(base: &str, username: &str, password: &str) -> Result<Api, Resp> {
+        let anon = Api::anonymous_at(base);
         let r = anon.post("/api/v1/session", json!({"username": username, "password": password})).await;
         if r.status != 200 && r.status != 201 {
             return Err(r);
@@ -296,7 +304,7 @@ impl Api {
             .filter_map(|v| v.to_str().ok())
             .map(|v| v.split(';').next().unwrap().to_string())
             .collect();
-        let mut api = Api { base: env.base.clone(), cookie: Some(cookies.join("; ")), csrf: None, user_id: None };
+        let mut api = Api { base: base.to_string(), cookie: Some(cookies.join("; ")), csrf: None, user_id: None };
         let me = api.get("/api/v1/session").await.ok(200);
         api.csrf = me.body["csrf_token"].as_str().map(String::from);
         api.user_id = me.body["user_id"].as_str().map(String::from);
@@ -305,11 +313,15 @@ impl Api {
 
     /// First-administrator bootstrap (loopback only) followed by login.
     pub async fn bootstrap(env: &Env) -> Api {
-        Api::anonymous(env)
+        Api::bootstrap_at(&env.base).await
+    }
+
+    pub async fn bootstrap_at(base: &str) -> Api {
+        Api::anonymous_at(base)
             .post("/api/v1/bootstrap", json!({"username": "admin", "display_name": "Admin", "password": ADMIN_PASSWORD}))
             .await
             .ok(201);
-        Api::login(env, "admin", ADMIN_PASSWORD).await.unwrap()
+        Api::login_at(base, "admin", ADMIN_PASSWORD).await.unwrap()
     }
 
     pub async fn create_user(&self, env: &Env, username: &str, role: &str) -> Api {
