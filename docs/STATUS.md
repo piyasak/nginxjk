@@ -49,3 +49,4 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 1. Run the live Swarm test and the Compose stack on a disposable lab, and record the results in the matrix.
 2. Close the console gaps: Overview filters and totals, the topology side panel, loading and retry states, an accessibility pass.
 3. Run the performance gate on the pilot host.
+4. First-run UX follow-ups from `docs/user-journey.md`: an Overview checklist, a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
