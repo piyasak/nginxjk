@@ -24,6 +24,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 - Quality gates and restore drill added. SOC metrics gained time to resolution and open alerts by severity. Console gained route-from-service, duplicate route and UTC event search. Added the stale-inventory and analyst-403 integration test.
 
 - nginx import (IM-01, requested after M5; beyond P0): `crates/nginx-import` parser and analyzer, `POST /api/v1/imports/nginx/analyze|apply`, console **Import nginx** with the in → out map, SSL/TLS and Other settings tabs. D-018 records the mapping rules, and T21 covers untrusted input.
+- First-run usability review (`docs/ux/first-run/`). It walked the local pilot stack from bootstrap to live traffic with a scripted Playwright run, plus a second run that skipped Gateway networks, and captured 28 screenshots. Result: 5 screens and 20 required actions to first traffic. 13 findings: H1 hidden approved-networks prerequisite, H2 empty Overview gives no starting point, H3 sidebar doesn't collapse at 390 px, and M1 an invalid username `pattern` under the `v` flag. None fixed yet.
 
 ## Last full verification (2026-12-18)
 
@@ -51,5 +52,5 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 1. Run the live Swarm test and the Compose stack on a disposable lab, and record the results in the matrix.
 2. Close the console gaps: Overview filters and totals, the topology side panel, loading and retry states, an accessibility pass.
 3. Run the performance gate on the pilot host.
-4. First-run UX follow-ups from `docs/user-journey.md`: an Overview checklist, a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
+4. First-run UX follow-ups from `docs/user-journey.md` and the review in `docs/ux/first-run/` (H1–H3 and M1 first): an Overview checklist, a network warning when a pool is saved, a responsive nav, the username pattern fix, a publish step bar, a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
 5. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.

@@ -101,5 +101,6 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 - `docs/pilot-report.md`: section 7 measurements, the restore drill and known limitations
 - `docs/decisions.md`: design decisions and assumptions
 - `docs/user-journey.md` and `docs/user-journey.html`: first-time-use journey and UI map
+- `docs/ux/first-run/`: first-run usability review with real screenshots of the local app, an annotated UI map (`index.html`) and prioritised findings (`README.md`)
 - `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
 - `docs/STATUS.md`: milestone log and the commands that were run

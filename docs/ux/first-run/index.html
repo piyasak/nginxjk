@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustGate first-run UI map</title>
+<meta name="claude:search" content="A usability review of the RustGate console's first-time setup, built from real screenshots of the local app. It lays the screens out as a journey map from the first administrator to live traffic, marks each screen with prioritised findings, and lists suggested fixes. Similar to a UX audit, heuristic review or annotated user-journey map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#eeeae4);--mute:light-dark(#5b5650,#a59f97);--panel:light-dark(#fff,#221f1c);--line:light-dark(#cfcac2,#3a3531);--acc:light-dark(#c8371e,#ff6a4d);--mid:light-dark(#9a6a00,#e0b04a);--low:light-dark(#5b5650,#a59f97);--ok:light-dark(#2f6b3a,#7cc48a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Schibsted Grotesk","Noto Sans Thai",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px}
+main{max-width:1240px;margin:0 auto;padding:0 20px 64px}
+header{padding:40px 0 8px}
+h1{font-size:clamp(30px,4.6vw,50px);line-height:1.08;margin:0 0 14px;font-weight:700;max-width:22ch}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:56px 0 8px}
+h3{font-size:18px;margin:0 0 4px}
+p{max-width:70ch}
+.lede{font-size:18px;color:var(--mute);margin:0 0 24px}
+.nav{display:flex;gap:18px;padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:8px;white-space:nowrap}
+.nav a{color:var(--ink);text-decoration:none;font-weight:600}.nav a:hover{color:var(--acc)}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--bg);z-index:5}}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0;border-top:3px solid var(--ink);margin:8px 0 0}
+.figs div{padding:14px 16px 16px 0;border-bottom:1px solid var(--line)}
+.figs b{display:block;font-size:44px;line-height:1;font-weight:700}
+.figs .hot b{color:var(--acc)}
+.figs span{color:var(--mute);font-size:14px}
+/* journey map */
+.map{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:14px;padding:18px 0 14px;scroll-snap-type:x mandatory}
+.stage{scroll-snap-align:start;display:flex;flex-direction:column;gap:10px}
+.stage>h3{border-top:3px solid var(--ink);padding-top:8px;font-size:15px}
+.stage>h3 small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.stage.hot>h3{border-color:var(--acc)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:zoom-in;padding:0;text-align:start;color:inherit;font:inherit;display:block;width:100%}
+.card:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-bottom:1px solid var(--line)}
+.card .t{padding:8px 10px 10px;font-size:14px;line-height:1.35}
+.card .t b{display:block;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chip{font-size:12px;font-weight:700;padding:1px 7px;border-radius:99px;border:1.5px solid currentColor}
+.chip.H{color:var(--acc)}.chip.M{color:var(--mid)}.chip.L{color:var(--low)}.chip.ok{color:var(--ok)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute)}
+/* findings */
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink)}
+td.id{font-weight:700;white-space:nowrap}
+tr.H td.id{color:var(--acc)}tr.M td.id{color:var(--mid)}
+td a,.link{color:var(--acc);font-weight:600;background:none;border:0;padding:0;font:inherit;cursor:pointer;text-decoration:underline}
+.fix{color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
+ul{padding-inline-start:20px}li{margin:4px 0}
+.steps{display:grid;gap:8px;counter-reset:s;padding:0;list-style:none}
+.steps li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0}
+.steps li::before{content:counter(s);font-size:24px;font-weight:700;line-height:1;color:var(--acc)}
+.note{font-size:14px;color:var(--mute)}
+dialog{border:0;padding:0;background:var(--panel);color:var(--ink);width:min(1200px,96vw);max-height:94vh;border-radius:8px}
+dialog::backdrop{background:#000a}
+dialog .bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+dialog .bar b{flex:1}
+dialog button.b{min-height:44px;min-width:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;font:inherit;cursor:pointer}
+dialog .body{overflow:auto;max-height:calc(94vh - 66px)}
+dialog img{display:block;width:100%}
+dialog .cap{padding:10px 14px;font-size:15px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<header>
+<h1>ผู้ใช้ใหม่ไปถึง traffic จริงได้ใน 5 หน้าจอ แต่ระบบไม่บอกลำดับขั้น</h1>
+<p class="lede">ตรวจความสะดวกในการใช้ RustGate console ครั้งแรก จากการรัน local app จริง (pilot profile, ฐานข้อมูลว่าง) และเก็บภาพทุกหน้าจอตั้งแต่สร้างผู้ดูแลระบบคนแรกจนถึง traffic ผ่าน proxy ได้จริง ทุกภาพในหน้านี้มาจากแอปจริง ไม่ใช่ mock-up</p>
+<div class="figs">
+<div><b>5</b><span>หน้าจอจากเปิดครั้งแรกถึงเผยแพร่ (Login → Settings → Upstreams → Routes → Change)</span></div>
+<div><b>20</b><span>การกระทำที่จำเป็น (กรอก/คลิก) ไม่รวม Probe และ Simulate ซึ่งไม่บังคับ</span></div>
+<div class="hot"><b>1</b><span>ขั้นที่ต้องทำก่อนแต่ไม่มีอะไรบอก: อนุมัติ network ของ upstream</span></div>
+<div class="hot"><b>3</b><span>ปัญหาระดับสูง จากทั้งหมด 13 ข้อ</span></div>
+</div>
+</header>
+
+<nav class="nav scroll" aria-label="ส่วนของหน้า"><a href="#map">UI map</a><a href="#findings">ปัญหาที่พบ</a><a href="#keep">สิ่งที่ดีอยู่แล้ว</a><a href="#flow">ลำดับที่เสนอ</a><a href="#method">วิธีตรวจและข้อจำกัด</a></nav>
+
+<section id="map">
+<h2>UI map: เส้นทางผู้ใช้ครั้งแรก</h2>
+<p>เรียงซ้ายไปขวาตามลำดับที่ผู้ดูแลระบบต้องทำจริง เลื่อนแนวนอนเพื่อดูทั้งหมด คลิกภาพเพื่อดูเต็มจอ ป้ายบนภาพคือรหัสปัญหาในตารางด้านล่าง</p>
+<div class="legend"><span><span class="chip H">H</span> ระดับสูง: ติดขัดหรือเข้าใจผิด</span><span><span class="chip M">M</span> ปานกลาง: ช้าลงหรือสับสน</span><span><span class="chip L">L</span> ต่ำ: ขัดเกลา</span><span><span class="chip ok">ดี</span> ควรคงไว้</span></div>
+<div class="map scroll" id="mapgrid"></div>
+</section>
+
+<section id="findings">
+<h2>ปัญหาที่พบ เรียงตามความสำคัญ</h2>
+<p>ทุกข้อมีหลักฐานจากภาพหน้าจอหรือผลการรันจริง คลิกรหัสหน้าจอเพื่อเปิดภาพ</p>
+<table class="stack" id="ftable"><thead><tr><th>รหัส</th><th>หน้าจอ</th><th>ผู้ใช้เจออะไร</th><th>ข้อเสนอแก้ไข</th></tr></thead><tbody></tbody></table>
+</section>
+
+<section id="keep" class="two">
+<div>
+<h2>สิ่งที่ดีอยู่แล้ว ควรคงไว้</h2>
+<ul id="keeplist"></ul>
+</div>
+<div id="flow">
+<h2>ลำดับ first-run ที่เสนอ</h2>
+<p>แสดงเป็น checklist บน Overview จนกว่าจะมี revision แรกที่ active แต่ละข้อลิงก์ไปยังฟอร์มที่ถูกต้องและติ๊กเองเมื่อเสร็จ</p>
+<ol class="steps">
+<li><span><b>อนุมัติ network ของ backend</b><br><span class="note">Settings → Gateway networks ใส่ตัวอย่าง CIDR ไว้ให้ และเตือนตั้งแต่ตอนบันทึก pool</span></span></li>
+<li><span><b>สร้าง upstream pool และ Probe</b><br><span class="note">แสดงผลรวม "2 จาก 2 target ผ่าน" แทนป้าย verified</span></span></li>
+<li><span><b>สร้าง route และ Simulate</b><br><span class="note">ถ้ายังไม่มี pool ให้แสดงลิงก์ "สร้าง pool ก่อน"</span></span></li>
+<li><span><b>เผยแพร่</b><br><span class="note">แถบขั้นตอน Revision → Propose → Execute ในที่เดียว</span></span></li>
+<li><span><b>ทดสอบ traffic จริง</b><br><span class="note">หน้าผลลัพธ์แสดงคำสั่ง curl พร้อม Host header และลิงก์ไป Overview</span></span></li>
+<li><span><b>เชิญทีมงาน</b><br><span class="note">ทำหลังสุดได้ ไม่ขวางการเผยแพร่ครั้งแรก</span></span></li>
+</ol>
+</div>
+</section>
+
+<section id="method">
+<h2>วิธีตรวจและข้อจำกัด</h2>
+<div class="two">
+<ul>
+<li>รัน <code>scripts/local-stack.sh --fresh --profile pilot</code> บนพอร์ตแยกและฐานข้อมูลทิ้งได้ ไม่แตะ Docker หรือ cluster จริง</li>
+<li>สคริปต์ Playwright (Chromium) เดินตามเส้นทางผู้ใช้ใหม่ เก็บภาพที่ 1440×900 และ 390×844 (โทรศัพท์) บันทึกจำนวนการกระทำต่อหน้าจอ, console error และช่องกรอกที่ไม่มี label</li>
+<li>รันรอบที่สองโดยข้ามขั้นอนุมัติ network เพื่อดูว่าผู้ใช้จะเจออะไร (ภาพ 26–28): ระบบป้องกันได้ถูกต้อง revision เป็น invalid และเผยแพร่ไม่ได้ แต่ข้อความยังเป็นรหัสทางเทคนิค</li>
+<li>Traffic ผ่าน proxy จริง 45 request ไปยัง fixture backend สองตัว Overview แสดง route healthy, 2/2 targets</li>
+</ul>
+<ul>
+<li>เป็นการตรวจแบบ heuristic โดยผู้ตรวจคนเดียว ไม่ใช่การทดสอบกับผู้ใช้จริง ควรยืนยันข้อ H1–H3 กับผู้ใช้ pilot 3–5 คน</li>
+<li>เวลา 24 วินาทีที่สคริปต์ใช้เป็นความเร็วเครื่อง ไม่ใช่เวลาของคน</li>
+<li>Backend เป็น fixture (ตอบ 200 ที่ <code>/</code>, 404 ที่ path อื่น) ข้อมูล Security/Swarm ว่างเพราะยังไม่มี agent</li>
+<li>ตรวจเฉพาะ Chromium ไม่ได้ตรวจ keyboard-only, screen reader จริง หรือ contrast อย่างเป็นระบบ</li>
+</ul>
+</div>
+</section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgt">
+<div class="bar"><b id="dlgt"></b><button class="b" id="prev" aria-label="ภาพก่อนหน้า">‹</button><button class="b" id="next" aria-label="ภาพถัดไป">›</button><button class="b" id="close" aria-label="ปิด">✕</button></div>
+<div class="body"><img id="dlgimg" alt=""><div class="cap" id="dlgcap"></div></div>
+</dialog>
+
+<script>
+{
+const S = {
+  '01': ['01-first-visit', 'เปิดครั้งแรก: สร้างผู้ดูแลระบบ', 'ฐานข้อมูลว่าง ฟอร์ม bootstrap อธิบายว่าทำได้จากเครื่อง controller เท่านั้น', ['M1', 'ok']],
+  '02': ['02-overview-empty', 'Overview หลัง bootstrap', 'หน้าแรกหลัง login ยังไม่มีอะไรตั้งค่า', ['H2']],
+  '03': ['03-settings-users', 'Settings → Users & roles', 'ที่เพิ่มเพื่อนร่วมทีมและสิทธิ์', ['M5']],
+  '04': ['04-users-created', 'สร้างผู้ใช้แล้ว 2 คน', 'operator และ viewer', ['M5']],
+  '05': ['05-gateway-settings', 'Settings → Gateway networks', 'Approved networks, trusted proxies, production activation', ['H1', 'L1']],
+  '06': ['06-networks-saved', 'บันทึก network แล้ว', 'อนุมัติ 127.0.0.0/8 สำหรับ fixture backend', ['ok']],
+  '07': ['07-upstreams-empty', 'Upstreams (ว่าง)', 'ฟอร์ม pool แรก', ['H1']],
+  '08': ['08-pool-probed', 'สร้าง pool และ Probe แล้ว', 'ผล Probe แสดง target จริงพร้อม latency', ['ok']],
+  '09': ['09-routes-empty', 'Routes (ว่าง)', 'ฟอร์ม route แรก', ['M2']],
+  '10': ['10-route-simulated', 'บันทึก draft และ Simulate', 'จำลองก่อนเผยแพร่ ไม่มี traffic จริง', ['ok']],
+  '11': ['11-revision', 'สร้าง revision พร้อม diff', 'ตรวจความถูกต้องและ diff ก่อนเผยแพร่', ['M3']],
+  '12': ['12-change-detail', 'Change request', 'gateway development: ผู้ขอกด Execute เองได้', ['M3']],
+  '13': ['13-change-executed', 'Execute สำเร็จ', 'ผลของ job', ['M3']],
+  '14': ['14-overview-live', 'Overview มี traffic จริง', 'route healthy, 2/2 targets, topology ครบ', ['ok']],
+  '15': ['15-certificates', 'Certificates (ว่าง)', 'อัปโหลด TLS', []],
+  '16': ['16-import-empty', 'Import nginx (ว่าง)', 'อธิบายชัดว่าไม่มีอะไรถูกสร้างจนกด Create drafts', ['ok']],
+  '17': ['17-import-map', 'Import nginx: แผนที่ in → out', 'วิเคราะห์ไฟล์ nginx ตัวอย่าง', ['M6']],
+  '18': ['18-swarm-empty', 'Swarm (ยังไม่มี cluster)', 'ต้องลงทะเบียน cluster ก่อน', ['L2']],
+  '19': ['19-security', 'Security', 'สรุป event และ alert', []],
+  '20': ['20-incidents', 'Incidents', 'ยังไม่มี incident', []],
+  '21': ['21-changes', 'Changes และ revisions', 'ประวัติหลังเผยแพร่ครั้งแรก', []],
+  '22': ['22-audit', 'Settings → Audit log', 'ใครทำอะไรเมื่อไร', ['L3']],
+  '23': ['23-viewer-overview', 'Viewer login ครั้งแรก', 'เมนูเหลือ 3 รายการ ข้อมูลที่ไม่มีสิทธิ์แสดงเป็นขีด', ['ok']],
+  '24': ['24-phone-overview', 'โทรศัพท์ 390px: Overview', 'เมนูข้างไม่ยุบ', ['H3']],
+  '25': ['25-phone-routes', 'โทรศัพท์ 390px: Routes', 'เนื้อหาขวาถูกตัด', ['H3']],
+  '26': ['26-routes-no-pool', 'Routes ก่อนมี pool', 'ช่อง Pool ว่าง กดบันทึกได้แค่ bubble ของเบราว์เซอร์', ['M2']],
+  '27': ['27-probe-not-allowed', 'ข้ามขั้น network: Probe', 'บันทึก pool ได้ปกติ Probe บอก allowed: no แต่ป้ายเขียนว่า verified', ['H1', 'M4']],
+  '28': ['28-revision-blocked', 'ข้ามขั้น network: revision invalid', 'destination_not_allowed ไม่มีลิงก์ไปแก้', ['H1']]
+};
+const STAGES = [
+  ['เริ่มต้น', 'bootstrap และหน้าแรก', ['01', '02']],
+  ['1 · Network', 'ขั้นที่ซ่อนอยู่', ['05', '06']],
+  ['2 · Upstream', 'pool และ Probe', ['07', '08', '27']],
+  ['3 · Route', 'draft และ Simulate', ['09', '26', '10']],
+  ['4 · เผยแพร่', 'revision → propose → execute', ['11', '28', '12', '13']],
+  ['5 · ตรวจผล', 'traffic จริง', ['14']],
+  ['ทีมงาน', 'ผู้ใช้และสิทธิ์', ['03', '04', '23']],
+  ['สำรวจต่อ', 'หน้าที่ผู้ใช้ใหม่เปิดดู', ['15', '16', '17', '18', '19', '20', '21', '22']],
+  ['หน้าจอเล็ก', 'โทรศัพท์ 390px', ['24', '25']]
+];
+const F = [
+  ['H1', 'H', ['05', '07', '27', '28'], 'ขั้น "อนุมัติ network" จำเป็นแต่ซ่อนอยู่ บันทึก pool ได้โดยไม่มีคำเตือน Probe บอก <i>allowed: no</i> และ revision กลายเป็น invalid ด้วยรหัส <code>destination_not_allowed</code> ผู้ใช้ต้องเดาเองว่าต้องไป Settings → Gateway networks', 'เตือนตั้งแต่บันทึก pool: "127.0.0.1 ยังไม่อยู่ใน approved network" พร้อมปุ่ม "อนุมัติ 127.0.0.0/8" สำหรับ admin และลิงก์ตรงจากข้อความ error ของ revision'],
+  ['H2', 'H', ['02'], 'Overview หลัง bootstrap ไม่มีจุดเริ่มต้น เห็นป้าย Proxy <i>not ready</i> สีแดงและกรอบ topology สีแดงบนระบบใหม่ ทั้งที่ไม่มีอะไรผิด "No routes yet." ไม่มีลิงก์', 'checklist first-run (ดูลำดับที่เสนอ) แสดงจนกว่า revision แรกจะ active ใช้สีกลางแทนสีแดงเมื่อยังไม่เคยเผยแพร่ และอธิบายว่า not ready หมายถึงอะไรและต้องทำอะไรต่อ'],
+  ['H3', 'H', ['24', '25'], 'ที่ความกว้าง 390px เมนูข้างไม่ยุบ กินพื้นที่ราว 30% เนื้อหาขวาถูกตัดโดยไม่มี scroll ปุ่ม Create draft และปุ่มในแถวตารางกดไม่ได้ ทั้ง console มี media query แค่ในหน้า Import', 'ยุบเมนูเป็นแถบบนหรือปุ่มเมนูต่ำกว่า ~760px ให้ตารางเลื่อนแนวนอนได้ ฟอร์มเรียงเป็นคอลัมน์เดียว'],
+  ['M1', 'M', ['01'], 'ช่อง Username ของฟอร์มแรกใช้ <code>pattern="[a-z0-9._-]{3,64}"</code> ซึ่ง Chromium คอมไพล์ด้วย flag <code>v</code> แล้ว error ทำให้การตรวจฝั่ง client ปิดไปเงียบ ๆ (console error บนหน้าจอแรก) server ยังตรวจอยู่', 'escape ขีด: <code>[a-z0-9._\\-]{3,64}</code> และเพิ่มคำอธิบายรูปแบบใต้ช่อง'],
+  ['M2', 'M', ['09', '26'], 'Routes ก่อนมี pool: ช่อง Pool ว่าง กด Create draft ได้แค่ bubble "Please select an item in the list." ไม่บอกว่าต้องไปสร้าง pool ที่ไหน', 'เมื่อไม่มี pool แสดง "ยังไม่มี upstream pool → สร้าง pool" และปิดปุ่มพร้อมเหตุผล'],
+  ['M3', 'M', ['11', '12', '13'], 'การเผยแพร่ใช้ 3 ปุ่มใน 2 หน้า (Create revision → Propose publish → Execute) โดยไม่มีตัวบอกขั้น หน้า Change แสดง JSON ดิบ (digest, revision_id) และหลัง Execute สำเร็จไม่บอกวิธีทดสอบหรือทางไปต่อ', 'แถบขั้นตอน 3 ขั้นบน Routes และ Change หลังสำเร็จแสดง <code>curl -H "Host: shop.pilot.test" …</code> พร้อมลิงก์ Overview ย่อ JSON ไว้ใน "รายละเอียดทางเทคนิค"'],
+  ['M4', 'M', ['27'], 'ป้าย <i>verified</i> ข้าง Probe result แสดงแม้ target ทุกตัวไม่ผ่าน ผู้ใช้ใหม่อ่านว่า "ผ่าน"', 'สรุปผลด้วยคำ: "0 จาก 1 target ใช้ได้" และย้ายป้าย verified/simulated ไปเป็นคำอธิบายแหล่งข้อมูล'],
+  ['M5', 'M', ['03', '04'], 'แถวผู้ใช้มี select 2 ช่อง (role, scope) ไม่มี label ทั้งสำหรับตาและ screen reader ความหมายของ "Add" ไม่ชัด ปุ่ม Disable สีแดงอยู่บนแถวของตัวเองทั้งที่ server ปฏิเสธการปิดบัญชีตัวเอง', 'หัวคอลัมน์ "เพิ่มสิทธิ์" พร้อม aria-label ให้ select ซ่อน Disable บนแถวตัวเอง เปลี่ยนปุ่มเป็น "เพิ่มสิทธิ์"'],
+  ['M6', 'M', ['17'], 'แผนที่ Import ซ้ำคำเตือนเดียวกัน 3 บรรทัดต่อ mapping (9 แถว = 27 บรรทัด) จนสาระสำคัญจมหาย', 'รวมคำเตือนที่ซ้ำไว้ที่หัวกลุ่ม server หรือสรุปด้านบน ("3 network ยังไม่อนุมัติ, 2 certificate ยังไม่มี") เหลือคำเตือนเฉพาะแถวในแถว'],
+  ['L1', 'L', ['05'], 'ช่อง Approved upstream networks ว่าง ไม่มีตัวอย่าง ผู้ใช้ใหม่ไม่รู้ว่าควรใส่ 10.0.0.0/8, ช่วง overlay ของ Swarm หรือ 127.0.0.0/8', 'placeholder ตัวอย่างหลายบรรทัด และลิงก์ไปเอกสาร'],
+  ['L2', 'L', ['18'], 'Swarm ว่าง: select "Cluster" ที่ว่างมาก่อนช่อง New cluster ข้อความพูดถึง agent แต่ไม่มีลิงก์คู่มือ enrollment', 'ซ่อน select เมื่อไม่มี cluster และลิงก์ไปขั้นตอน enrollment'],
+  ['L3', 'L', ['22'], 'Audit log แสดงรหัส action ดิบ (<code>changes.propose.publish</code>) และ ID ที่ถูกตัด', 'ป้ายภาษาคนคู่กับรหัส และลิงก์ resource ไปยังหน้าของมัน'],
+  ['L4', 'L', ['01'], 'โหลดครั้งแรกมี console error 401 จากการเช็ก session ไม่กระทบผู้ใช้ แต่รบกวนการ debug', 'ให้ client ถือว่า 401 จาก /me เป็นสถานะปกติก่อน login']
+];
+const KEEP = [
+  ['01', 'หน้า bootstrap บอกเหตุผลและข้อจำกัด ("allowed from the controller host only")'],
+  ['08', 'ทุกข้อความหลังบันทึกอธิบายโมเดล draft → เผยแพร่ เช่น "It goes live with the next published revision."'],
+  ['10', 'Simulator และ Probe ให้ผลจริงที่อธิบายได้ก่อนมี traffic จริง'],
+  ['28', 'ปลอดภัยโดยค่าเริ่มต้น: revision ที่ invalid เผยแพร่ไม่ได้ และเห็น diff ก่อนเผยแพร่เสมอ'],
+  ['23', 'Viewer เห็นเมนูเพียงที่มีสิทธิ์ ข้อมูลที่ไม่มีสิทธิ์แสดงเป็นขีด ไม่ใช่ error'],
+  ['16', 'หน้า Import บอกตั้งแต่ต้นว่าไม่มีอะไรถูกสร้างจนกด Create drafts'],
+  ['14', 'Overview หลังเผยแพร่ตอบคำถามสำคัญได้ในหน้าจอเดียว: revision, sync, requests, p95, health และ topology']
+];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const sev = Object.fromEntries(F.map((f) => [f[0], f[1]]));
+const chip = (c) => c === 'ok' ? '<span class="chip ok">ดี</span>' : `<span class="chip ${sev[c]}">${c}</span>`;
+const order = STAGES.flatMap((s) => s[2]);
+const card = (k) => { const [f, t, d, c] = S[k]; return `<button class="card" data-k="${k}" type="button"><img src="img/${f}.jpg" alt="${esc(t)}" loading="lazy"><span class="t"><b>${k} · ${esc(t)}</b>${esc(d)}<span class="chips">${c.map(chip).join('')}</span></span></button>`; };
+document.getElementById('mapgrid').innerHTML = STAGES.map(([n, s, ks]) => {
+  const hot = ks.some((k) => S[k][3].some((c) => sev[c] === 'H'));
+  return `<div class="stage${hot ? ' hot' : ''}"><h3>${esc(n)}<small>${esc(s)}</small></h3>${ks.map(card).join('')}</div>`;
+}).join('');
+document.querySelector('#ftable tbody').innerHTML = F.map(([id, s, ks, what, fix]) =>
+  `<tr class="${s}"><td class="id">${id}</td><td>${ks.map((k) => `<button class="link" type="button" data-k="${k}">${k}</button>`).join(', ')}</td><td>${what}</td><td class="fix">${fix}</td></tr>`).join('');
+document.getElementById('keeplist').innerHTML = KEEP.map(([k, t]) => `<li>${esc(t)} <button class="link" type="button" data-k="${k}">(${k})</button></li>`).join('');
+const dlg = document.getElementById('dlg');
+let cur = '01';
+const show = (k) => {
+  cur = k; const [f, t, d, c] = S[k];
+  document.getElementById('dlgt').textContent = `${k} · ${t}`;
+  const img = document.getElementById('dlgimg'); img.src = `img/${f}.jpg`; img.alt = t;
+  const notes = c.filter((x) => x !== 'ok').map((x) => { const r = F.find((y) => y[0] === x); return `<p><span class="chip ${r[1]}">${x}</span> ${r[3]}</p>`; }).join('');
+  document.getElementById('dlgcap').innerHTML = `<p>${esc(d)}</p>${notes}`;
+  if (!dlg.open) dlg.showModal();
+};
+const step = (n) => { const i = order.indexOf(cur); show(order[(i + n + order.length) % order.length]); };
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) show(b.dataset.k); });
+document.getElementById('prev').addEventListener('click', () => step(-1));
+document.getElementById('next').addEventListener('click', () => step(1));
+document.getElementById('close').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+}
+</script>
+</body>
+</html>
