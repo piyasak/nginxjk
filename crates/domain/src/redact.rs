@@ -75,10 +75,7 @@ pub fn redact_text(input: &str) -> String {
     }
     out.push_str(rest);
 
-    let tokens: Vec<String> = out
-        .split(' ')
-        .map(|w| redact_word(w))
-        .collect::<Vec<_>>();
+    let tokens: Vec<String> = out.split(' ').map(redact_word).collect::<Vec<_>>();
     let mut joined = tokens.join(" ");
     // "Bearer <token>" / "Basic <token>"
     for scheme in ["Bearer ", "bearer ", "Basic ", "basic "] {
@@ -87,9 +84,7 @@ pub fn redact_text(input: &str) -> String {
         while let Some(i) = s.find(scheme) {
             result.push_str(&s[..i + scheme.len()]);
             let after = &s[i + scheme.len()..];
-            let end = after
-                .find(|c: char| c.is_whitespace() || c == '"' || c == ',')
-                .unwrap_or(after.len());
+            let end = after.find(|c: char| c.is_whitespace() || c == '"' || c == ',').unwrap_or(after.len());
             result.push_str(REDACTED);
             s = &after[end..];
         }
@@ -150,11 +145,7 @@ fn redact_env(v: &Value) -> Value {
                 })
                 .collect(),
         ),
-        Value::Object(m) => Value::Object(
-            m.keys()
-                .map(|k| (k.clone(), Value::String(REDACTED.into())))
-                .collect(),
-        ),
+        Value::Object(m) => Value::Object(m.keys().map(|k| (k.clone(), Value::String(REDACTED.into()))).collect()),
         other => redact_json(other),
     }
 }
@@ -166,10 +157,7 @@ mod tests {
 
     #[test]
     fn redacts_query_values() {
-        assert_eq!(
-            redact_query("/login?user=a&token=b"),
-            "/login?user=[REDACTED]&token=[REDACTED]"
-        );
+        assert_eq!(redact_query("/login?user=a&token=b"), "/login?user=[REDACTED]&token=[REDACTED]");
     }
 
     #[test]

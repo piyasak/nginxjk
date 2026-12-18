@@ -14,10 +14,8 @@ use crate::services::soc;
 use crate::state::AppState;
 
 pub async fn apply(state: &AppState, cluster_id: Uuid, agent_id: Uuid, inv: Inventory) -> ApiResult<()> {
-    let (simulated_cluster, known_swarm): (bool, Option<String>) = sqlx::query_as("SELECT simulated, swarm_id FROM clusters WHERE id = $1")
-        .bind(cluster_id)
-        .fetch_one(&state.db)
-        .await?;
+    let (simulated_cluster, known_swarm): (bool, Option<String>) =
+        sqlx::query_as("SELECT simulated, swarm_id FROM clusters WHERE id = $1").bind(cluster_id).fetch_one(&state.db).await?;
     if inv.simulated && !simulated_cluster {
         return Err(ApiError::invalid("simulated", "simulated inventory is rejected for a real cluster"));
     }
@@ -34,15 +32,14 @@ pub async fn apply(state: &AppState, cluster_id: Uuid, agent_id: Uuid, inv: Inve
     let mut tx = state.db.begin().await?;
 
     // ---- nodes
-    let existing_managers: HashSet<String> = sqlx::query_as::<_, (String,)>(
-        "SELECT external_id FROM nodes WHERE cluster_id = $1 AND role = 'manager' AND removed_at IS NULL",
-    )
-    .bind(cluster_id)
-    .fetch_all(&mut *tx)
-    .await?
-    .into_iter()
-    .map(|r| r.0)
-    .collect();
+    let existing_managers: HashSet<String> =
+        sqlx::query_as::<_, (String,)>("SELECT external_id FROM nodes WHERE cluster_id = $1 AND role = 'manager' AND removed_at IS NULL")
+            .bind(cluster_id)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .map(|r| r.0)
+            .collect();
     let mut node_ids: HashMap<String, Uuid> = HashMap::new();
     let mut new_managers = Vec::new();
     for n in &inv.nodes {
@@ -154,13 +151,15 @@ pub async fn apply(state: &AppState, cluster_id: Uuid, agent_id: Uuid, inv: Inve
             "name": s.name, "mode": s.mode, "replicas": s.replicas, "image": s.image, "networks": s.networks,
             "published_ports": s.published_ports, "constraints": s.constraints, "labels": s.labels,
         }));
-        sqlx::query("INSERT INTO service_snapshots (id, service_id, spec_version, redacted_spec) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING")
-            .bind(Uuid::new_v4())
-            .bind(id)
-            .bind(s.version)
-            .bind(snapshot)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO service_snapshots (id, service_id, spec_version, redacted_spec) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+        )
+        .bind(Uuid::new_v4())
+        .bind(id)
+        .bind(s.version)
+        .bind(snapshot)
+        .execute(&mut *tx)
+        .await?;
         let allowed_ports: Vec<rustgate_contracts::agent::PublishedPort> = serde_json::from_value(allowed).unwrap_or_default();
         for p in &s.published_ports {
             if !allowed_ports.iter().any(|a| a.published_port == p.published_port && a.protocol == p.protocol) {

@@ -23,9 +23,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(login, logout, me))
-        .routes(routes!(bootstrap_status, bootstrap))
+    OpenApiRouter::new().routes(routes!(login, logout, me)).routes(routes!(bootstrap_status, bootstrap))
 }
 
 pub const MIN_PASSWORD_LEN: usize = 12;
@@ -94,11 +92,7 @@ async fn me_for(state: &AppState, user_id: Uuid, username: String, display_name:
         display_name,
         grants: grants
             .iter()
-            .map(|g| GrantView {
-                role: g.role.as_str().into(),
-                scope_type: g.scope.type_str().into(),
-                scope_id: g.scope.id(),
-            })
+            .map(|g| GrantView { role: g.role.as_str().into(), scope_type: g.scope.type_str().into(), scope_id: g.scope.id() })
             .collect(),
         permissions,
         csrf_token: csrf,
@@ -108,12 +102,7 @@ async fn me_for(state: &AppState, user_id: Uuid, username: String, display_name:
 
 fn session_cookies(state: &AppState, jar: CookieJar, token: String, csrf: String) -> CookieJar {
     let secure = state.cfg.cookie_secure;
-    let s = Cookie::build((SESSION_COOKIE, token))
-        .http_only(true)
-        .secure(secure)
-        .same_site(SameSite::Strict)
-        .path("/")
-        .build();
+    let s = Cookie::build((SESSION_COOKIE, token)).http_only(true).secure(secure).same_site(SameSite::Strict).path("/").build();
     let c = Cookie::build((CSRF_COOKIE, csrf)).http_only(false).secure(secure).same_site(SameSite::Strict).path("/").build();
     jar.add(s).add(c)
 }
@@ -157,7 +146,8 @@ pub async fn login(
     };
     if user_failures >= MAX_FAILURES_PER_USER || source_failures >= MAX_FAILURES_PER_SOURCE {
         record_failure("throttled").await?;
-        let mut e = ApiError::new(StatusCode::TOO_MANY_REQUESTS, "login_throttled", "Too many failed sign-in attempts; try again later").into_response();
+        let mut e = ApiError::new(StatusCode::TOO_MANY_REQUESTS, "login_throttled", "Too many failed sign-in attempts; try again later")
+            .into_response();
         e.headers_mut().insert("retry-after", axum::http::HeaderValue::from_static("900"));
         return Ok(e);
     }
@@ -190,16 +180,18 @@ pub async fn login(
     let csrf = random_token(24);
     let session_id = Uuid::new_v4();
     let mut tx = state.db.begin().await?;
-    sqlx::query("INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at, source_ip, last_seen_at) VALUES ($1,$2,$3,$4,$5,$6,$7)")
-        .bind(session_id)
-        .bind(user_id)
-        .bind(token_hash(&token))
-        .bind(&csrf)
-        .bind(now + chrono::Duration::hours(ABSOLUTE_SESSION_HOURS))
-        .bind(&source)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at, source_ip, last_seen_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    )
+    .bind(session_id)
+    .bind(user_id)
+    .bind(token_hash(&token))
+    .bind(&csrf)
+    .bind(now + chrono::Duration::hours(ABSOLUTE_SESSION_HOURS))
+    .bind(&source)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("INSERT INTO login_attempts (username, source_ip, success) VALUES ($1,$2,true)")
         .bind(&username)
         .bind(&source)
@@ -229,7 +221,8 @@ pub async fn logout(State(state): State<AppState>, p: Principal, jar: CookieJar)
 
 #[utoipa::path(get, path = "/api/v1/session", tag = "session", responses((status = 200, body = Me), (status = 401, body = crate::error::ErrorBody)))]
 pub async fn me(State(state): State<AppState>, p: Principal) -> ApiResult<Json<Me>> {
-    let (csrf,): (String,) = sqlx::query_as("SELECT csrf_token FROM sessions WHERE id = $1").bind(p.session_id).fetch_one(&state.db).await?;
+    let (csrf,): (String,) =
+        sqlx::query_as("SELECT csrf_token FROM sessions WHERE id = $1").bind(p.session_id).fetch_one(&state.db).await?;
     Ok(Json(me_for(&state, p.user_id, p.username, p.display_name, csrf).await?))
 }
 
@@ -239,19 +232,16 @@ pub struct BootstrapStatus {
 }
 
 pub async fn bootstrap_available(state: &AppState) -> ApiResult<bool> {
-    let (done, users): (bool, i64) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM system_state WHERE key = 'bootstrap_completed'), (SELECT COUNT(*) FROM users)",
-    )
-    .fetch_one(&state.db)
-    .await?;
+    let (done, users): (bool, i64) =
+        sqlx::query_as("SELECT EXISTS (SELECT 1 FROM system_state WHERE key = 'bootstrap_completed'), (SELECT COUNT(*) FROM users)")
+            .fetch_one(&state.db)
+            .await?;
     Ok(!done && users == 0)
 }
 
 #[utoipa::path(get, path = "/api/v1/bootstrap", tag = "session", responses((status = 200, body = BootstrapStatus)))]
 pub async fn bootstrap_status(State(state): State<AppState>) -> ApiResult<Json<BootstrapStatus>> {
-    Ok(Json(BootstrapStatus {
-        available: bootstrap_available(&state).await?,
-    }))
+    Ok(Json(BootstrapStatus { available: bootstrap_available(&state).await? }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -263,19 +253,14 @@ pub struct BootstrapRequest {
 
 pub fn validate_new_user(username: &str, password: &str) -> ApiResult<()> {
     let mut errors = vec![];
-    let valid_name = (3..=64).contains(&username.len())
-        && username.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c));
+    let valid_name =
+        (3..=64).contains(&username.len()) && username.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c));
     if !valid_name {
-        errors.push(crate::error::FieldError {
-            field: "username".into(),
-            message: "3-64 lowercase letters, digits, '.', '_' or '-'".into(),
-        });
+        errors
+            .push(crate::error::FieldError { field: "username".into(), message: "3-64 lowercase letters, digits, '.', '_' or '-'".into() });
     }
     if password.chars().count() < MIN_PASSWORD_LEN {
-        errors.push(crate::error::FieldError {
-            field: "password".into(),
-            message: format!("at least {MIN_PASSWORD_LEN} characters"),
-        });
+        errors.push(crate::error::FieldError { field: "password".into(), message: format!("at least {MIN_PASSWORD_LEN} characters") });
     }
     if errors.is_empty() {
         Ok(())

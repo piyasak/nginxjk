@@ -52,10 +52,7 @@ impl Active {
         if let Some(c) = self.certs_by_host.get(&sni) {
             return Some(c.clone());
         }
-        self.wildcard_certs
-            .iter()
-            .find(|(san, _)| rustgate_domain::cert::san_covers(san, &sni))
-            .map(|(_, c)| c.clone())
+        self.wildcard_certs.iter().find(|(san, _)| rustgate_domain::cert::san_covers(san, &sni)).map(|(_, c)| c.clone())
     }
 }
 
@@ -72,15 +69,7 @@ pub struct TargetState {
 
 impl Default for TargetState {
     fn default() -> Self {
-        Self {
-            healthy: true,
-            fails: 0,
-            successes: 0,
-            last_error: None,
-            last_probe: None,
-            last_probe_instant: None,
-            in_flight: false,
-        }
+        Self { healthy: true, fails: 0, successes: 0, last_error: None, last_probe: None, last_probe_instant: None, in_flight: false }
     }
 }
 
@@ -100,11 +89,7 @@ pub struct ProxyState {
 pub type ActivationError = ProxyError;
 
 fn err(code: &str, message: impl Into<String>) -> ActivationError {
-    ProxyError {
-        code: code.into(),
-        message: message.into(),
-        issues: vec![],
-    }
+    ProxyError { code: code.into(), message: message.into(), issues: vec![] }
 }
 
 impl ProxyState {
@@ -153,16 +138,8 @@ impl ProxyState {
             let body = serde_json::to_vec(m).expect("serializable");
             write_atomic(&path, &body, true).map_err(|e| err("io", e.to_string()))?;
         }
-        self.certs.insert(
-            (m.id, m.version),
-            Arc::new(LoadedCert {
-                id: m.id,
-                version: m.version,
-                fingerprint: fingerprint.clone(),
-                chain,
-                key,
-            }),
-        );
+        self.certs
+            .insert((m.id, m.version), Arc::new(LoadedCert { id: m.id, version: m.version, fingerprint: fingerprint.clone(), chain, key }));
         Ok(fingerprint)
     }
 
@@ -224,21 +201,11 @@ impl ProxyState {
         }
         let rr = env.snapshot.pools.iter().map(|p| (p.id, AtomicUsize::new(0))).collect();
         // drop health state for targets that no longer exist
-        let live: std::collections::HashSet<(Uuid, String)> = env
-            .snapshot
-            .pools
-            .iter()
-            .flat_map(|p| p.targets.iter().map(move |t| (p.id, t.address.clone())))
-            .collect();
+        let live: std::collections::HashSet<(Uuid, String)> =
+            env.snapshot.pools.iter().flat_map(|p| p.targets.iter().map(move |t| (p.id, t.address.clone()))).collect();
         self.health.retain(|k, _| live.contains(k));
         let revision = env.snapshot.revision;
-        self.active.store(Some(Arc::new(Active {
-            compiled,
-            digest: digest.clone(),
-            rr,
-            certs_by_host,
-            wildcard_certs,
-        })));
+        self.active.store(Some(Arc::new(Active { compiled, digest: digest.clone(), rr, certs_by_host, wildcard_certs })));
         tracing::info!(revision, %digest, "activated snapshot");
         Ok(ActivationResult { revision, digest })
     }
@@ -277,11 +244,7 @@ impl ProxyState {
         if let Some(a) = &active {
             for p in &a.compiled.snapshot.pools {
                 for t in &p.targets {
-                    let st = self
-                        .health
-                        .get(&(p.id, t.address.clone()))
-                        .map(|e| e.value().clone())
-                        .unwrap_or_default();
+                    let st = self.health.get(&(p.id, t.address.clone())).map(|e| e.value().clone()).unwrap_or_default();
                     targets.push(TargetHealth {
                         pool_id: p.id,
                         address: t.address.clone(),
@@ -307,19 +270,13 @@ impl ProxyState {
     }
 
     pub fn is_healthy(&self, pool: Uuid, addr: &str) -> bool {
-        self.health
-            .get(&(pool, addr.to_string()))
-            .map(|s| s.healthy)
-            .unwrap_or(true)
+        self.health.get(&(pool, addr.to_string())).map(|s| s.healthy).unwrap_or(true)
     }
 
     /// Rate-limit check for a client on a policy. Returns false on overflow.
     pub fn take_token(&self, policy: Uuid, client: IpAddr, rate: u32, burst: u32) -> bool {
         let now = self.now_ms();
-        let mut entry = self
-            .buckets
-            .entry((policy, client))
-            .or_insert_with(|| TokenBucket::new(rate, burst, now));
+        let mut entry = self.buckets.entry((policy, client)).or_insert_with(|| TokenBucket::new(rate, burst, now));
         entry.try_acquire(now)
     }
 

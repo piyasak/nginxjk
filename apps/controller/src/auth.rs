@@ -35,10 +35,7 @@ impl Principal {
 
     /// Cluster IDs the principal may read events for. `None` means all (global grant).
     pub fn event_clusters(&self) -> Option<Vec<Uuid>> {
-        let relevant = self
-            .grants
-            .iter()
-            .filter(|g| rustgate_domain::roles::role_permissions(g.role).contains(&Permission::ReadEvents));
+        let relevant = self.grants.iter().filter(|g| rustgate_domain::roles::role_permissions(g.role).contains(&Permission::ReadEvents));
         let mut out = vec![];
         for g in relevant {
             match g.scope {
@@ -59,10 +56,7 @@ pub async fn load_grants(db: &sqlx::PgPool, user: Uuid) -> sqlx::Result<Vec<Gran
     .bind(user)
     .fetch_all(db)
     .await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(r, t, id)| Some(Grant { role: Role::parse(&r)?, scope: Scope::from_parts(&t, id)? }))
-        .collect())
+    Ok(rows.into_iter().filter_map(|(r, t, id)| Some(Grant { role: Role::parse(&r)?, scope: Scope::from_parts(&t, id)? })).collect())
 }
 
 impl FromRequestParts<AppState> for Principal {
@@ -99,13 +93,7 @@ impl FromRequestParts<AppState> for Principal {
             sqlx::query("UPDATE sessions SET last_seen_at = $2 WHERE id = $1").bind(session_id).bind(now).execute(&state.db).await?;
         }
         let grants = load_grants(&state.db, user_id).await?;
-        Ok(Principal {
-            user_id,
-            username,
-            display_name,
-            session_id,
-            grants,
-        })
+        Ok(Principal { user_id, username, display_name, session_id, grants })
     }
 }
 
@@ -144,5 +132,9 @@ pub async fn authorize_global(state: &AppState, p: &Principal, perm: Permission,
 /// Parse a strong ETag / If-Match value of the form `"<version>"`.
 pub fn if_match(headers: &axum::http::HeaderMap) -> ApiResult<i64> {
     let v = headers.get("if-match").and_then(|v| v.to_str().ok()).ok_or_else(ApiError::precondition_required)?;
-    v.trim().trim_start_matches("W/").trim_matches('"').parse::<i64>().map_err(|_| ApiError::invalid("If-Match", "must be a quoted version number"))
+    v.trim()
+        .trim_start_matches("W/")
+        .trim_matches('"')
+        .parse::<i64>()
+        .map_err(|_| ApiError::invalid("If-Match", "must be a quoted version number"))
 }

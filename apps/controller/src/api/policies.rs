@@ -106,7 +106,8 @@ pub async fn create_policy(State(state): State<AppState>, p: Principal, Json(req
     let gw = gateway_or_default(&state, req.gateway_id).await?;
     authorize(&state, &p, Permission::SaveRouteDraft, ResourceScope::gateway(gw.id), "policies.create", "policy", None).await?;
     let name = req.name.clone().unwrap_or_default();
-    let (allow, deny) = validate(&name, req.allow_cidrs.as_deref().unwrap_or(&[]), req.deny_cidrs.as_deref().unwrap_or(&[]), req.rate_per_sec, req.burst)?;
+    let (allow, deny) =
+        validate(&name, req.allow_cidrs.as_deref().unwrap_or(&[]), req.deny_cidrs.as_deref().unwrap_or(&[]), req.rate_per_sec, req.burst)?;
     let id = Uuid::new_v4();
     let mut tx = state.db.begin().await?;
     sqlx::query("INSERT INTO policies (id, gateway_id, name, allow_cidrs, deny_cidrs, rate_per_sec, burst) VALUES ($1,$2,$3,$4,$5,$6,$7)")
@@ -133,18 +134,41 @@ pub async fn create_policy(State(state): State<AppState>, p: Principal, Json(req
 #[utoipa::path(get, path = "/api/v1/policies/{id}", tag = "policies", params(("id" = Uuid, Path)), responses((status = 200, body = Policy)))]
 pub async fn get_policy(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let pol = load(&state, id).await?;
-    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(pol.gateway_id), "policies.get", "policy", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(pol.gateway_id), "policies.get", "policy", Some(id.to_string()))
+        .await?;
     Ok(with_etag(pol.version, pol))
 }
 
 #[utoipa::path(patch, path = "/api/v1/policies/{id}", tag = "policies", request_body = PolicyInput, params(("id" = Uuid, Path)), responses((status = 200, body = Policy)))]
-pub async fn patch_policy(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, headers: HeaderMap, Json(req): Json<PolicyInput>) -> ApiResult<Response> {
+pub async fn patch_policy(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(req): Json<PolicyInput>,
+) -> ApiResult<Response> {
     let cur = load(&state, id).await?;
-    authorize(&state, &p, Permission::SaveRouteDraft, ResourceScope::gateway(cur.gateway_id), "policies.update", "policy", Some(id.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::SaveRouteDraft,
+        ResourceScope::gateway(cur.gateway_id),
+        "policies.update",
+        "policy",
+        Some(id.to_string()),
+    )
+    .await?;
     let expected = if_match(&headers)?;
     let name = req.name.clone().unwrap_or(cur.name.clone());
-    let (rate, burst) = if req.rate_per_sec.is_some() || req.burst.is_some() { (req.rate_per_sec, req.burst) } else { (cur.rate_per_sec, cur.burst) };
-    let (allow, deny) = validate(&name, req.allow_cidrs.as_deref().unwrap_or(&cur.allow_cidrs), req.deny_cidrs.as_deref().unwrap_or(&cur.deny_cidrs), rate, burst)?;
+    let (rate, burst) =
+        if req.rate_per_sec.is_some() || req.burst.is_some() { (req.rate_per_sec, req.burst) } else { (cur.rate_per_sec, cur.burst) };
+    let (allow, deny) = validate(
+        &name,
+        req.allow_cidrs.as_deref().unwrap_or(&cur.allow_cidrs),
+        req.deny_cidrs.as_deref().unwrap_or(&cur.deny_cidrs),
+        rate,
+        burst,
+    )?;
     let mut tx = state.db.begin().await?;
     let r = sqlx::query(
         "UPDATE policies SET name = $3, allow_cidrs = $4, deny_cidrs = $5, rate_per_sec = $6, burst = $7,

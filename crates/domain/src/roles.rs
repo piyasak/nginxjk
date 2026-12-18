@@ -15,13 +15,7 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Role; 5] = [
-        Role::Viewer,
-        Role::Developer,
-        Role::Operator,
-        Role::Analyst,
-        Role::Administrator,
-    ];
+    pub const ALL: [Role; 5] = [Role::Viewer, Role::Developer, Role::Operator, Role::Analyst, Role::Administrator];
 
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -69,14 +63,7 @@ pub fn role_permissions(role: Role) -> &'static [Permission] {
     use Permission::*;
     match role {
         Role::Viewer => &[ViewHealth, ViewInventory],
-        Role::Developer => &[
-            ViewHealth,
-            ViewInventory,
-            ViewRoutes,
-            SaveRouteDraft,
-            SimulateRoute,
-            ProbePool,
-        ],
+        Role::Developer => &[ViewHealth, ViewInventory, ViewRoutes, SaveRouteDraft, SimulateRoute, ProbePool],
         Role::Operator => &[
             ViewHealth,
             ViewInventory,
@@ -93,14 +80,7 @@ pub fn role_permissions(role: Role) -> &'static [Permission] {
             ExecuteChange,
             ViewIncidents,
         ],
-        Role::Analyst => &[
-            ViewHealth,
-            ViewInventory,
-            ReadEvents,
-            ManageIncidents,
-            ViewIncidents,
-            ViewAudit,
-        ],
+        Role::Analyst => &[ViewHealth, ViewInventory, ReadEvents, ManageIncidents, ViewIncidents, ViewAudit],
         Role::Administrator => &[
             ViewHealth,
             ViewInventory,
@@ -129,13 +109,7 @@ pub fn role_permissions(role: Role) -> &'static [Permission] {
 
 /// Permissions that only make sense globally (account and system administration).
 pub fn is_global_only(p: Permission) -> bool {
-    matches!(
-        p,
-        Permission::ManageAccounts
-            | Permission::ManageAllowlists
-            | Permission::ManageSystem
-            | Permission::EnrollAgents
-    )
+    matches!(p, Permission::ManageAccounts | Permission::ManageAllowlists | Permission::ManageSystem | Permission::EnrollAgents)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,23 +166,13 @@ impl ResourceScope {
         Self::default()
     }
     pub fn gateway(id: Uuid) -> Self {
-        Self {
-            gateway_id: Some(id),
-            ..Self::default()
-        }
+        Self { gateway_id: Some(id), ..Self::default() }
     }
     pub fn cluster(id: Uuid) -> Self {
-        Self {
-            cluster_id: Some(id),
-            ..Self::default()
-        }
+        Self { cluster_id: Some(id), ..Self::default() }
     }
     pub fn service(cluster: Uuid, service: Uuid) -> Self {
-        Self {
-            cluster_id: Some(cluster),
-            service_id: Some(service),
-            gateway_id: None,
-        }
+        Self { cluster_id: Some(cluster), service_id: Some(service), gateway_id: None }
     }
 }
 
@@ -225,20 +189,14 @@ fn scope_covers(scope: &Scope, res: &ResourceScope) -> bool {
 pub fn is_allowed(grants: &[Grant], perm: Permission, res: &ResourceScope) -> bool {
     grants.iter().any(|g| {
         role_permissions(g.role).contains(&perm)
-            && if is_global_only(perm) {
-                g.scope == Scope::Global
-            } else {
-                scope_covers(&g.scope, res)
-            }
+            && if is_global_only(perm) { g.scope == Scope::Global } else { scope_covers(&g.scope, res) }
     })
 }
 
 /// Whether the user holds `perm` anywhere (used to show or hide navigation and actions;
 /// the API still checks the concrete resource scope).
 pub fn has_anywhere(grants: &[Grant], perm: Permission) -> bool {
-    grants
-        .iter()
-        .any(|g| role_permissions(g.role).contains(&perm) && (!is_global_only(perm) || g.scope == Scope::Global))
+    grants.iter().any(|g| role_permissions(g.role).contains(&perm) && (!is_global_only(perm) || g.scope == Scope::Global))
 }
 
 #[cfg(test)]

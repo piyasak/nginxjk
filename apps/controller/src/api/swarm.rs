@@ -56,12 +56,18 @@ pub struct Cluster {
 }
 
 async fn cluster_view(state: &AppState, id: Uuid) -> ApiResult<Cluster> {
-    let (name, environment, swarm_id, simulated, last_sync_at, max_replicas): (String, String, Option<String>, bool, Option<chrono::DateTime<chrono::Utc>>, i32) =
-        sqlx::query_as("SELECT name, environment, swarm_id, simulated, last_sync_at, max_replicas FROM clusters WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or_else(|| ApiError::not_found("cluster"))?;
+    let (name, environment, swarm_id, simulated, last_sync_at, max_replicas): (
+        String,
+        String,
+        Option<String>,
+        bool,
+        Option<chrono::DateTime<chrono::Utc>>,
+        i32,
+    ) = sqlx::query_as("SELECT name, environment, swarm_id, simulated, last_sync_at, max_replicas FROM clusters WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| ApiError::not_found("cluster"))?;
     let (fresh, _) = inventory::freshness(state, id).await?;
     let quorum = inventory::quorum(state, id).await?;
     let (nodes, services, agents_online): (i64, i64, i64) = sqlx::query_as(
@@ -98,7 +104,9 @@ pub async fn list_clusters(State(state): State<AppState>, p: Principal) -> ApiRe
     let ids: Vec<(Uuid,)> = sqlx::query_as("SELECT id FROM clusters ORDER BY name").fetch_all(&state.db).await?;
     let mut out = vec![];
     for (id,) in ids {
-        if p.allowed(Permission::ViewInventory, &ResourceScope::cluster(id)) || p.allowed(Permission::ViewHealth, &ResourceScope::cluster(id)) {
+        if p.allowed(Permission::ViewInventory, &ResourceScope::cluster(id))
+            || p.allowed(Permission::ViewHealth, &ResourceScope::cluster(id))
+        {
             out.push(cluster_view(&state, id).await?);
         }
     }
@@ -187,7 +195,8 @@ pub async fn create_enrollment_token(
     Path(id): Path<Uuid>,
     Json(req): Json<CreateEnrollmentToken>,
 ) -> ApiResult<Response> {
-    authorize(&state, &p, Permission::EnrollAgents, ResourceScope::cluster(id), "enrollment.create", "cluster", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::EnrollAgents, ResourceScope::cluster(id), "enrollment.create", "cluster", Some(id.to_string()))
+        .await?;
     if !matches!(req.kind.as_str(), "agent" | "collector") {
         return Err(ApiError::invalid("kind", "agent or collector"));
     }
@@ -217,14 +226,7 @@ pub async fn create_enrollment_token(
         .write(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(created(EnrollmentToken {
-        id: tid,
-        cluster_id: id,
-        kind: req.kind,
-        token,
-        expires_at,
-        ca_pem: state.pki.ca_pem.clone(),
-    }))
+    Ok(created(EnrollmentToken { id: tid, cluster_id: id, kind: req.kind, token, expires_at, ca_pem: state.pki.ca_pem.clone() }))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -240,7 +242,8 @@ pub struct Identity {
 
 #[utoipa::path(get, path = "/api/v1/clusters/{id}/identities", tag = "swarm", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<Identity>)))]
 pub async fn list_identities(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<Identity>>> {
-    authorize(&state, &p, Permission::ViewInventory, ResourceScope::cluster(id), "identities.list", "cluster", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ViewInventory, ResourceScope::cluster(id), "identities.list", "cluster", Some(id.to_string()))
+        .await?;
     let rows = sqlx::query_as(
         "SELECT id, kind, name, certificate_fingerprint, created_at, last_seen_at, revoked_at FROM agents WHERE cluster_id = $1 ORDER BY created_at",
     )
@@ -257,7 +260,8 @@ pub async fn revoke_identity(State(state): State<AppState>, p: Principal, Path(i
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::not_found("identity"))?;
-    authorize(&state, &p, Permission::EnrollAgents, ResourceScope::cluster(cluster_id), "identities.revoke", "agent", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::EnrollAgents, ResourceScope::cluster(cluster_id), "identities.revoke", "agent", Some(id.to_string()))
+        .await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE agents SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1").bind(id).execute(&mut *tx).await?;
     Audit::new("identities.revoke", "agent", "succeeded").actor(p.user_id, &p.username).resource(id).write(&mut *tx).await?;
@@ -319,12 +323,7 @@ pub async fn list_nodes(State(state): State<AppState>, p: Principal, Path(id): P
     .bind(id)
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(Listing {
-        items,
-        freshness,
-        last_sync_at,
-        simulated,
-    }))
+    Ok(Json(Listing { items, freshness, last_sync_at, simulated }))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -350,26 +349,24 @@ pub struct Service {
     pub last_seen_at: chrono::DateTime<chrono::Utc>,
 }
 
-const SERVICE_COLUMNS: &str = "id, cluster_id, external_id, name, mode, replicas, running_tasks, spec_version, image, networks, published_ports, constraints,
+const SERVICE_COLUMNS: &str =
+    "id, cluster_id, external_id, name, mode, replicas, running_tasks, spec_version, image, networks, published_ports, constraints,
     update_state, update_message, previous_image, last_seen_at";
 
 #[utoipa::path(get, path = "/api/v1/clusters/{id}/services", tag = "swarm", params(("id" = Uuid, Path)), responses((status = 200, body = Listing<Service>)))]
 pub async fn list_services(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Json<Listing<Service>>> {
     let (freshness, last_sync_at, simulated) = listing_meta(&state, id).await?;
-    let all: Vec<Service> = sqlx::query_as(&format!("SELECT {SERVICE_COLUMNS} FROM services WHERE cluster_id = $1 AND removed_at IS NULL ORDER BY name"))
-        .bind(id)
-        .fetch_all(&state.db)
-        .await?;
+    let all: Vec<Service> =
+        sqlx::query_as(&format!("SELECT {SERVICE_COLUMNS} FROM services WHERE cluster_id = $1 AND removed_at IS NULL ORDER BY name"))
+            .bind(id)
+            .fetch_all(&state.db)
+            .await?;
     let items: Vec<Service> = all.into_iter().filter(|s| p.allowed(Permission::ViewInventory, &ResourceScope::service(id, s.id))).collect();
     if items.is_empty() && !p.allowed(Permission::ViewInventory, &ResourceScope::cluster(id)) {
-        authorize(&state, &p, Permission::ViewInventory, ResourceScope::cluster(id), "services.list", "cluster", Some(id.to_string())).await?;
+        authorize(&state, &p, Permission::ViewInventory, ResourceScope::cluster(id), "services.list", "cluster", Some(id.to_string()))
+            .await?;
     }
-    Ok(Json(Listing {
-        items,
-        freshness,
-        last_sync_at,
-        simulated,
-    }))
+    Ok(Json(Listing { items, freshness, last_sync_at, simulated }))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -411,7 +408,16 @@ pub async fn get_service(State(state): State<AppState>, p: Principal, Path(id): 
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::not_found("service"))?;
-    authorize(&state, &p, Permission::ViewInventory, ResourceScope::service(service.cluster_id, id), "services.get", "service", Some(id.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::ViewInventory,
+        ResourceScope::service(service.cluster_id, id),
+        "services.get",
+        "service",
+        Some(id.to_string()),
+    )
+    .await?;
     let tasks = sqlx::query_as(
         "SELECT t.id, t.external_id, n.hostname AS node_hostname, t.slot, t.desired_state, t.state, t.message, t.error, t.image, t.updated_at
          FROM tasks t LEFT JOIN nodes n ON n.id = t.node_id WHERE t.service_id = $1 ORDER BY t.slot NULLS LAST, t.updated_at DESC LIMIT 200",
@@ -419,18 +425,14 @@ pub async fn get_service(State(state): State<AppState>, p: Principal, Path(id): 
     .bind(id)
     .fetch_all(&state.db)
     .await?;
-    let history = sqlx::query_as("SELECT spec_version, redacted_spec, captured_at FROM service_snapshots WHERE service_id = $1 ORDER BY spec_version DESC LIMIT 20")
-        .bind(id)
-        .fetch_all(&state.db)
-        .await?;
+    let history = sqlx::query_as(
+        "SELECT spec_version, redacted_spec, captured_at FROM service_snapshots WHERE service_id = $1 ORDER BY spec_version DESC LIMIT 20",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
     let (freshness, _, simulated) = listing_meta(&state, service.cluster_id).await?;
-    Ok(Json(ServiceDetail {
-        service,
-        tasks,
-        history,
-        freshness,
-        simulated,
-    }))
+    Ok(Json(ServiceDetail { service, tasks, history, freshness, simulated }))
 }
 
 /// Compute a drain preview from reconciled inventory. Outer error: storage failure.
@@ -507,7 +509,16 @@ pub async fn drain_preview(State(state): State<AppState>, p: Principal, Path(id)
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::not_found("node"))?;
-    authorize(&state, &p, Permission::ViewInventory, ResourceScope::cluster(cluster_id), "nodes.drain_preview", "node", Some(id.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::ViewInventory,
+        ResourceScope::cluster(cluster_id),
+        "nodes.drain_preview",
+        "node",
+        Some(id.to_string()),
+    )
+    .await?;
     Ok(Json(match drain_preview_for(&state, cluster_id, id).await? {
         Ok(preview) => DrainPreviewResponse {
             allowed: true,
@@ -533,8 +544,22 @@ pub struct ApproveManager {
 /// Record an expected manager so SWM-01 marks its arrival as approved.
 #[utoipa::path(post, path = "/api/v1/clusters/{id}/approved-managers", tag = "swarm", request_body = ApproveManager,
     params(("id" = Uuid, Path)), responses((status = 204)))]
-pub async fn approve_manager(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<ApproveManager>) -> ApiResult<StatusCode> {
-    authorize(&state, &p, Permission::ManageSystem, ResourceScope::cluster(id), "clusters.approve_manager", "cluster", Some(id.to_string())).await?;
+pub async fn approve_manager(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ApproveManager>,
+) -> ApiResult<StatusCode> {
+    authorize(
+        &state,
+        &p,
+        Permission::ManageSystem,
+        ResourceScope::cluster(id),
+        "clusters.approve_manager",
+        "cluster",
+        Some(id.to_string()),
+    )
+    .await?;
     let r = req.node_ref.trim();
     if r.is_empty() || r.len() > 128 || !r.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)) {
         return Err(ApiError::invalid("node_ref", "hostname or node ID"));

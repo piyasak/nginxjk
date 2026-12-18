@@ -28,9 +28,8 @@ pub async fn poll_once(
     previous: &mut HashMap<(Uuid, Uuid), RouteCounters>,
     last_at: &mut HashMap<Uuid, chrono::DateTime<chrono::Utc>>,
 ) -> anyhow::Result<()> {
-    let gateways: Vec<crate::services::compile::GatewayRow> = sqlx::query_as(&format!("SELECT {GATEWAY_COLUMNS} FROM gateways"))
-        .fetch_all(&state.db)
-        .await?;
+    let gateways: Vec<crate::services::compile::GatewayRow> =
+        sqlx::query_as(&format!("SELECT {GATEWAY_COLUMNS} FROM gateways")).fetch_all(&state.db).await?;
     for gw in gateways {
         let status = match state.gateway_client.status(&gw.proxy_admin_url).await {
             Ok(s) => s,
@@ -90,12 +89,8 @@ pub async fn poll_once(
             let p = prev.as_ref();
             let requests = delta(rc.requests, p.map(|p| p.requests));
             let errors = delta(rc.status_5xx, p.map(|p| p.status_5xx));
-            let buckets: Vec<u64> = rc
-                .latency_buckets
-                .iter()
-                .enumerate()
-                .map(|(i, c)| delta(*c, p.and_then(|p| p.latency_buckets.get(i).copied())))
-                .collect();
+            let buckets: Vec<u64> =
+                rc.latency_buckets.iter().enumerate().map(|(i, c)| delta(*c, p.and_then(|p| p.latency_buckets.get(i).copied()))).collect();
             sqlx::query(
                 "INSERT INTO metric_samples (gateway_id, route_id, sampled_at, window_secs, requests, errors_5xx, latency_buckets) VALUES ($1,$2,$3,$4,$5,$6,$7)",
             )

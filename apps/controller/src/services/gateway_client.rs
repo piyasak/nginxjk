@@ -72,14 +72,8 @@ impl HttpGatewayClient {
 #[async_trait]
 impl GatewayClient for HttpGatewayClient {
     async fn put_certificate(&self, base_url: &str, m: &CertificateMaterial) -> Result<(), GatewayError> {
-        let r = self
-            .client
-            .put(format!("{base_url}/v1/certificates"))
-            .bearer_auth(&self.token)
-            .json(m)
-            .send()
-            .await
-            .map_err(Self::classify)?;
+        let r =
+            self.client.put(format!("{base_url}/v1/certificates")).bearer_auth(&self.token).json(m).send().await.map_err(Self::classify)?;
         if r.status().is_success() {
             Ok(())
         } else {
@@ -88,14 +82,8 @@ impl GatewayClient for HttpGatewayClient {
     }
 
     async fn put_snapshot(&self, base_url: &str, env: &SnapshotEnvelope) -> Result<ActivationResult, GatewayError> {
-        let r = self
-            .client
-            .put(format!("{base_url}/v1/snapshot"))
-            .bearer_auth(&self.token)
-            .json(env)
-            .send()
-            .await
-            .map_err(Self::classify)?;
+        let r =
+            self.client.put(format!("{base_url}/v1/snapshot")).bearer_auth(&self.token).json(env).send().await.map_err(Self::classify)?;
         if r.status().is_success() {
             r.json().await.map_err(|e| GatewayError::Unknown(e.to_string()))
         } else {
@@ -104,13 +92,7 @@ impl GatewayClient for HttpGatewayClient {
     }
 
     async fn status(&self, base_url: &str) -> Result<ProxyStatus, GatewayError> {
-        let r = self
-            .client
-            .get(format!("{base_url}/v1/status"))
-            .bearer_auth(&self.token)
-            .send()
-            .await
-            .map_err(Self::classify)?;
+        let r = self.client.get(format!("{base_url}/v1/status")).bearer_auth(&self.token).send().await.map_err(Self::classify)?;
         if r.status().is_success() {
             r.json().await.map_err(|e| GatewayError::Unknown(e.to_string()))
         } else {

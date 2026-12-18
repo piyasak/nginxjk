@@ -65,7 +65,8 @@ pub struct CreateUser {
 
 fn parse_grant(g: &GrantRequest) -> ApiResult<(Role, Scope)> {
     let role = Role::parse(&g.role).ok_or_else(|| ApiError::invalid("role", "unknown role"))?;
-    let scope = Scope::from_parts(&g.scope_type, g.scope_id).ok_or_else(|| ApiError::invalid("scope", "scope_type must be global or cluster/gateway/service with scope_id"))?;
+    let scope = Scope::from_parts(&g.scope_type, g.scope_id)
+        .ok_or_else(|| ApiError::invalid("scope", "scope_type must be global or cluster/gateway/service with scope_id"))?;
     Ok((role, scope))
 }
 
@@ -93,13 +94,7 @@ pub async fn list_users(State(state): State<AppState>, p: Principal) -> ApiResul
                 grants: grants
                     .iter()
                     .filter(|g| g.1 == id)
-                    .map(|g| GrantRow {
-                        id: g.0,
-                        role: g.2.clone(),
-                        scope_type: g.3.clone(),
-                        scope_id: g.4,
-                        expires_at: g.5,
-                    })
+                    .map(|g| GrantRow { id: g.0, role: g.2.clone(), scope_type: g.3.clone(), scope_id: g.4, expires_at: g.5 })
                     .collect(),
             })
             .collect(),
@@ -146,7 +141,12 @@ pub async fn create_user(State(state): State<AppState>, p: Principal, Json(req):
 
 #[utoipa::path(post, path = "/api/v1/users/{id}/grants", tag = "users", request_body = GrantRequest,
     params(("id" = Uuid, Path)), responses((status = 201)))]
-pub async fn add_grant(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<GrantRequest>) -> ApiResult<Response> {
+pub async fn add_grant(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<GrantRequest>,
+) -> ApiResult<Response> {
     authorize_global(&state, &p, Permission::ManageAccounts, "users.grant", "role_grant").await?;
     let (role, scope) = parse_grant(&req)?;
     let gid = Uuid::new_v4();
@@ -173,7 +173,11 @@ pub async fn add_grant(State(state): State<AppState>, p: Principal, Path(id): Pa
 
 #[utoipa::path(delete, path = "/api/v1/users/{id}/grants/{grant_id}", tag = "users",
     params(("id" = Uuid, Path), ("grant_id" = Uuid, Path)), responses((status = 200)))]
-pub async fn revoke_grant(State(state): State<AppState>, p: Principal, Path((id, grant_id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<serde_json::Value>> {
+pub async fn revoke_grant(
+    State(state): State<AppState>,
+    p: Principal,
+    Path((id, grant_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<serde_json::Value>> {
     authorize_global(&state, &p, Permission::ManageAccounts, "users.revoke_grant", "role_grant").await?;
     let mut tx = state.db.begin().await?;
     let r = sqlx::query("UPDATE role_grants SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL")

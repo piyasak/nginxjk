@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use rcgen::{
-    BasicConstraints, CertificateParams, CertificateSigningRequestParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair,
-    KeyUsagePurpose,
+    BasicConstraints, CertificateParams, CertificateSigningRequestParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
+    KeyPair, KeyUsagePurpose,
 };
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -24,9 +24,8 @@ pub fn fingerprint_der(der: &[u8]) -> String {
 impl Pki {
     /// Load the CA from the database, creating it on first start.
     pub async fn load_or_create(db: &PgPool, secrets: &Arc<dyn SecretStore>) -> anyhow::Result<Pki> {
-        let row: Option<(serde_json::Value,)> = sqlx::query_as("SELECT value FROM system_state WHERE key = 'agent_ca'")
-            .fetch_optional(db)
-            .await?;
+        let row: Option<(serde_json::Value,)> =
+            sqlx::query_as("SELECT value FROM system_state WHERE key = 'agent_ca'").fetch_optional(db).await?;
         if let Some((v,)) = row {
             let cert_pem = v["cert_pem"].as_str().unwrap_or_default().to_string();
             let secret_id: uuid::Uuid = v["key_secret_id"].as_str().unwrap_or_default().parse()?;
@@ -34,11 +33,7 @@ impl Pki {
             let ca_key = KeyPair::from_pem(&key_pem)?;
             let params = CertificateParams::from_ca_cert_pem(&cert_pem)?;
             let ca_cert = params.self_signed(&ca_key)?;
-            return Ok(Pki {
-                ca_pem: cert_pem,
-                ca_cert,
-                ca_key,
-            });
+            return Ok(Pki { ca_pem: cert_pem, ca_cert, ca_key });
         }
         let mut params = CertificateParams::new(Vec::<String>::new())?;
         let mut dn = DistinguishedName::new();

@@ -43,7 +43,11 @@ pub struct CertificateView {
 }
 
 #[utoipa::path(get, path = "/api/v1/certificates", tag = "certificates", params(ListQuery), responses((status = 200, body = Vec<CertificateView>)))]
-pub async fn list_certificates(State(state): State<AppState>, p: Principal, Query(q): Query<ListQuery>) -> ApiResult<Json<Vec<CertificateView>>> {
+pub async fn list_certificates(
+    State(state): State<AppState>,
+    p: Principal,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Vec<CertificateView>>> {
     let gw = gateway_or_default(&state, q.gateway_id).await?;
     authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(gw.id), "certificates.list", "certificate", None).await?;
     let mut rows: Vec<CertificateView> = sqlx::query_as(
@@ -107,16 +111,29 @@ pub async fn upload_certificate(State(state): State<AppState>, p: Principal, mut
         let text = String::from_utf8(bytes.to_vec()).map_err(|_| ApiError::invalid(&fname, "must be UTF-8 PEM"))?;
         match fname.as_str() {
             "name" => name = Some(text.trim().to_string()),
-            "certificate_id" if !text.trim().is_empty() => cert_id = Some(text.trim().parse().map_err(|_| ApiError::invalid("certificate_id", "invalid id"))?),
+            "certificate_id" if !text.trim().is_empty() => {
+                cert_id = Some(text.trim().parse().map_err(|_| ApiError::invalid("certificate_id", "invalid id"))?)
+            }
             "certificate" => cert = Some(text),
             "private_key" => key = Some(text),
             "hosts" => hosts = text.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
-            "gateway_id" if !text.trim().is_empty() => gateway_id = Some(text.trim().parse().map_err(|_| ApiError::invalid("gateway_id", "invalid id"))?),
+            "gateway_id" if !text.trim().is_empty() => {
+                gateway_id = Some(text.trim().parse().map_err(|_| ApiError::invalid("gateway_id", "invalid id"))?)
+            }
             _ => {}
         }
     }
     let gw = gateway_or_default(&state, gateway_id).await?;
-    authorize(&state, &p, Permission::ManageCertificates, ResourceScope::gateway(gw.id), "certificates.upload", "certificate", cert_id.map(|c| c.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::ManageCertificates,
+        ResourceScope::gateway(gw.id),
+        "certificates.upload",
+        "certificate",
+        cert_id.map(|c| c.to_string()),
+    )
+    .await?;
     let cert = cert.ok_or_else(|| ApiError::invalid("certificate", "required"))?;
     let key = key.ok_or_else(|| ApiError::invalid("private_key", "required"))?;
     if let Some(cid) = cert_id {
@@ -147,7 +164,10 @@ pub async fn upload_certificate(State(state): State<AppState>, p: Principal, mut
         }
         None => {
             let id = Uuid::new_v4();
-            let display = name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| info.sans.first().cloned().unwrap_or_else(|| "certificate".into()));
+            let display = name
+                .clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| info.sans.first().cloned().unwrap_or_else(|| "certificate".into()));
             sqlx::query("INSERT INTO certificates (id, gateway_id, name, current_version) VALUES ($1,$2,$3,1)")
                 .bind(id)
                 .bind(gw.id)

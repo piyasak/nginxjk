@@ -82,10 +82,8 @@ pub async fn deliver_due(state: AppState) -> anyhow::Result<()> {
     .fetch_all(&state.db)
     .await?;
     for (id, hook, payload, attempts) in due {
-        let (url, secret_id, enabled): (String, Uuid, bool) = sqlx::query_as("SELECT url, secret_id, enabled FROM webhooks WHERE id = $1")
-            .bind(hook)
-            .fetch_one(&state.db)
-            .await?;
+        let (url, secret_id, enabled): (String, Uuid, bool) =
+            sqlx::query_as("SELECT url, secret_id, enabled FROM webhooks WHERE id = $1").bind(hook).fetch_one(&state.db).await?;
         let attempt = attempts + 1;
         let result = if !enabled {
             Err("webhook disabled".to_string())
@@ -158,7 +156,10 @@ pub async fn forward_audit(state: AppState) -> anyhow::Result<()> {
         let (kind, attributes) = if action == "session.login" && result == "failed" {
             ("auth.login_failed".to_string(), json!({"source_ip": details.get("source_ip"), "username": details.get("username")}))
         } else {
-            (format!("audit.{result}"), json!({"action": action, "resource_type": rtype, "resource_id": rid, "actor": actor, "details": details}))
+            (
+                format!("audit.{result}"),
+                json!({"action": action, "resource_type": rtype, "resource_id": rid, "actor": actor, "details": details}),
+            )
         };
         let severity = if result == "denied" || kind == "auth.login_failed" { "low" } else { "info" };
         let mut e = soc::internal_event("audit", "controller:audit", format!("audit:{id}"), &kind, severity, attributes);
@@ -166,9 +167,7 @@ pub async fn forward_audit(state: AppState) -> anyhow::Result<()> {
         e.request_id = request_id;
         events.push(e);
     }
-    soc::ingest(&state, events, soc::IngestContext::default())
-        .await
-        .map_err(|e| anyhow::anyhow!("ingest failed: {}", e.message))?;
+    soc::ingest(&state, events, soc::IngestContext::default()).await.map_err(|e| anyhow::anyhow!("ingest failed: {}", e.message))?;
     sqlx::query("INSERT INTO system_state (key, value) VALUES ('audit_forwarded', $1) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()")
         .bind(json!(max))
         .execute(&state.db)

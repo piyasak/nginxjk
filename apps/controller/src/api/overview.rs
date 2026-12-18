@@ -145,11 +145,14 @@ fn targets_of(last_status: &Option<Value>) -> Option<Vec<TargetHealth>> {
 }
 
 async fn route_health(state: &AppState, p: &Principal, gw: &GatewayRow) -> ApiResult<Vec<RouteHealth>> {
-    if !p.allowed(Permission::ViewRoutes, &ResourceScope::gateway(gw.id)) && !p.allowed(Permission::ViewHealth, &ResourceScope::gateway(gw.id)) {
+    if !p.allowed(Permission::ViewRoutes, &ResourceScope::gateway(gw.id))
+        && !p.allowed(Permission::ViewHealth, &ResourceScope::gateway(gw.id))
+    {
         return Ok(vec![]);
     }
     let now = state.clock.now();
-    let (last_status,): (Option<Value>,) = sqlx::query_as("SELECT last_status FROM gateways WHERE id = $1").bind(gw.id).fetch_one(&state.db).await?;
+    let (last_status,): (Option<Value>,) =
+        sqlx::query_as("SELECT last_status FROM gateways WHERE id = $1").bind(gw.id).fetch_one(&state.db).await?;
     let fresh = gw.observed_at.map(|t| (now - t).num_seconds() <= PROXY_STALE_SECS).unwrap_or(false);
     let targets = if fresh { targets_of(&last_status) } else { None };
     // Routes in the active published snapshot.
@@ -243,12 +246,15 @@ pub async fn overview(State(state): State<AppState>, p: Principal) -> ApiResult<
     let mut gateways = vec![];
     let mut routes = vec![];
     for g in &gws {
-        if p.allowed(Permission::ViewHealth, &ResourceScope::gateway(g.id)) || p.allowed(Permission::ViewRoutes, &ResourceScope::gateway(g.id)) {
+        if p.allowed(Permission::ViewHealth, &ResourceScope::gateway(g.id))
+            || p.allowed(Permission::ViewRoutes, &ResourceScope::gateway(g.id))
+        {
             gateways.push(gateway_view(g, now));
             routes.extend(route_health(&state, &p, g).await?);
         }
     }
-    let cluster_rows: Vec<(Uuid, String, bool)> = sqlx::query_as("SELECT id, name, simulated FROM clusters ORDER BY name").fetch_all(&state.db).await?;
+    let cluster_rows: Vec<(Uuid, String, bool)> =
+        sqlx::query_as("SELECT id, name, simulated FROM clusters ORDER BY name").fetch_all(&state.db).await?;
     let mut clusters = vec![];
     for (id, name, simulated) in cluster_rows {
         if !p.allowed(Permission::ViewInventory, &ResourceScope::cluster(id)) {
@@ -279,22 +285,26 @@ pub async fn overview(State(state): State<AppState>, p: Principal) -> ApiResult<
     let can_events = p.event_clusters().map(|v| !v.is_empty()).unwrap_or(true);
     let scope = p.event_clusters();
     let open_alerts = if can_events {
-        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM alerts WHERE status = 'open' AND ($1::uuid[] IS NULL OR cluster_id = ANY($1))")
-            .bind(&scope)
-            .fetch_one(&state.db)
-            .await?;
+        let (n,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM alerts WHERE status = 'open' AND ($1::uuid[] IS NULL OR cluster_id = ANY($1))")
+                .bind(&scope)
+                .fetch_one(&state.db)
+                .await?;
         Some(n)
     } else {
         None
     };
     let open_incidents = if rustgate_domain::roles::has_anywhere(&p.grants, Permission::ViewIncidents) {
-        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM incidents WHERE state NOT IN ('resolved','closed')").fetch_one(&state.db).await?;
+        let (n,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM incidents WHERE state NOT IN ('resolved','closed')").fetch_one(&state.db).await?;
         Some(n)
     } else {
         None
     };
     let (pending_changes,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM changes WHERE status IN ('pending_approval','approved','ready','queued')").fetch_one(&state.db).await?;
+        sqlx::query_as("SELECT COUNT(*) FROM changes WHERE status IN ('pending_approval','approved','ready','queued')")
+            .fetch_one(&state.db)
+            .await?;
     let (expiring_certificates,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM certificates c JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version
          WHERE c.archived_at IS NULL AND v.not_after < $1",
@@ -362,7 +372,8 @@ pub async fn topology(State(state): State<AppState>, p: Principal) -> ApiResult<
             simulated: false,
         });
         let routes = route_health(&state, &p, &g).await?;
-        let (last_status,): (Option<Value>,) = sqlx::query_as("SELECT last_status FROM gateways WHERE id = $1").bind(g.id).fetch_one(&state.db).await?;
+        let (last_status,): (Option<Value>,) =
+            sqlx::query_as("SELECT last_status FROM gateways WHERE id = $1").bind(g.id).fetch_one(&state.db).await?;
         let fresh = g.observed_at.map(|t| (now - t).num_seconds() <= PROXY_STALE_SECS).unwrap_or(false);
         let targets = if fresh { targets_of(&last_status).unwrap_or_default() } else { vec![] };
         let pools: Vec<(Uuid, String, String, Option<Uuid>, Option<Uuid>)> =
@@ -380,7 +391,8 @@ pub async fn topology(State(state): State<AppState>, p: Principal) -> ApiResult<
                 simulated: false,
             });
             edges.push(TopologyEdge { from: gid.clone(), to: rid.clone() });
-            let pool_id: Option<(Uuid,)> = sqlx::query_as("SELECT pool_id FROM routes WHERE id = $1").bind(r.route_id).fetch_optional(&state.db).await?;
+            let pool_id: Option<(Uuid,)> =
+                sqlx::query_as("SELECT pool_id FROM routes WHERE id = $1").bind(r.route_id).fetch_optional(&state.db).await?;
             if let Some((pid,)) = pool_id {
                 edges.push(TopologyEdge { from: rid, to: format!("pool:{pid}") });
             }
@@ -472,13 +484,18 @@ pub struct MetricPoint {
 }
 
 #[utoipa::path(get, path = "/api/v1/metrics/routes", tag = "overview", params(MetricsQuery), responses((status = 200, body = Vec<MetricPoint>)))]
-pub async fn route_metrics(State(state): State<AppState>, p: Principal, Query(q): Query<MetricsQuery>) -> ApiResult<Json<Vec<MetricPoint>>> {
+pub async fn route_metrics(
+    State(state): State<AppState>,
+    p: Principal,
+    Query(q): Query<MetricsQuery>,
+) -> ApiResult<Json<Vec<MetricPoint>>> {
     let (gw,): (Uuid,) = sqlx::query_as("SELECT gateway_id FROM routes WHERE id = $1")
         .bind(q.route_id)
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::not_found("route"))?;
-    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(gw), "metrics.routes", "route", Some(q.route_id.to_string())).await?;
+    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(gw), "metrics.routes", "route", Some(q.route_id.to_string()))
+        .await?;
     let minutes = q.minutes.unwrap_or(60).clamp(1, 1440);
     let rows: Vec<(chrono::DateTime<chrono::Utc>, i64, i64, Value, f64)> = sqlx::query_as(
         "SELECT sampled_at, requests, errors_5xx, latency_buckets, window_secs FROM metric_samples WHERE route_id = $1 AND sampled_at > $2 ORDER BY sampled_at",
@@ -507,7 +524,10 @@ pub async fn list_gateways(State(state): State<AppState>, p: Principal) -> ApiRe
         all_gateways(&state)
             .await?
             .iter()
-            .filter(|g| p.allowed(Permission::ViewHealth, &ResourceScope::gateway(g.id)) || p.allowed(Permission::ViewRoutes, &ResourceScope::gateway(g.id)))
+            .filter(|g| {
+                p.allowed(Permission::ViewHealth, &ResourceScope::gateway(g.id))
+                    || p.allowed(Permission::ViewRoutes, &ResourceScope::gateway(g.id))
+            })
             .map(|g| gateway_view(g, now))
             .collect(),
     ))
@@ -548,8 +568,15 @@ fn validate_cidrs(field: &str, v: &[String]) -> ApiResult<Vec<String>> {
 /// Edit gateway network settings. Takes effect at the next published revision.
 #[utoipa::path(patch, path = "/api/v1/gateways/{id}", tag = "overview", request_body = PatchGateway, params(("id" = Uuid, Path), ("If-Match" = String, Header)),
     responses((status = 200, body = Gateway), (status = 412, body = crate::error::ErrorBody)))]
-pub async fn patch_gateway(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, headers: HeaderMap, Json(req): Json<PatchGateway>) -> ApiResult<Response> {
-    authorize(&state, &p, Permission::ManageAllowlists, ResourceScope::gateway(id), "gateways.patch", "gateway", Some(id.to_string())).await?;
+pub async fn patch_gateway(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(req): Json<PatchGateway>,
+) -> ApiResult<Response> {
+    authorize(&state, &p, Permission::ManageAllowlists, ResourceScope::gateway(id), "gateways.patch", "gateway", Some(id.to_string()))
+        .await?;
     let expected = if_match(&headers)?;
     let trusted = req.trusted_proxies.as_deref().map(|v| validate_cidrs("trusted_proxies", v)).transpose()?;
     let approved = req.approved_networks.as_deref().map(|v| validate_cidrs("approved_networks", v)).transpose()?;

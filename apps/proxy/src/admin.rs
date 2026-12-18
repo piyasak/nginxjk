@@ -27,14 +27,7 @@ fn authorized(state: &ProxyState, headers: &HeaderMap) -> bool {
 }
 
 fn unauthorized() -> Response {
-    (
-        StatusCode::UNAUTHORIZED,
-        Json(ProxyError {
-            code: "unauthorized".into(),
-            message: "admin token required".into(),
-            issues: vec![],
-        }),
-    )
+    (StatusCode::UNAUTHORIZED, Json(ProxyError { code: "unauthorized".into(), message: "admin token required".into(), issues: vec![] }))
         .into_response()
 }
 

@@ -54,11 +54,7 @@ fn is_unroutable(ip: &IpAddr) -> bool {
 }
 
 /// Decide whether the proxy may connect to `ip`.
-pub fn check_destination(
-    ip: IpAddr,
-    approved: &[IpNet],
-    management: &[IpNet],
-) -> Result<(), DestinationError> {
+pub fn check_destination(ip: IpAddr, approved: &[IpNet], management: &[IpNet]) -> Result<(), DestinationError> {
     let ip = match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
         v4 => v4,
@@ -96,10 +92,7 @@ mod tests {
     #[test]
     fn px02_blocks_metadata_even_when_approved() {
         let ip = "169.254.169.254".parse().unwrap();
-        assert!(matches!(
-            check_destination(ip, &n(&["169.254.0.0/16"]), &[]),
-            Err(DestinationError::Metadata(_))
-        ));
+        assert!(matches!(check_destination(ip, &n(&["169.254.0.0/16"]), &[]), Err(DestinationError::Metadata(_))));
     }
 
     #[test]

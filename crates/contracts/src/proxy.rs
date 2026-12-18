@@ -33,9 +33,7 @@ pub struct RouteCounters {
     pub latency_buckets: Vec<u64>,
 }
 
-pub const LATENCY_BUCKETS_MS: [f64; 14] = [
-    1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0, 30000.0,
-];
+pub const LATENCY_BUCKETS_MS: [f64; 14] = [1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0, 30000.0];
 
 /// Estimate p95 from (non-cumulative) bucket counts. Returns None when empty.
 pub fn p95_from_buckets(buckets: &[u64]) -> Option<f64> {

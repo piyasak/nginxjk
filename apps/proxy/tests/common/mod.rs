@@ -24,12 +24,7 @@ pub fn free_port() -> u16 {
 }
 
 pub fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap()
+    reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(10)).build().unwrap()
 }
 
 #[derive(Clone)]
@@ -57,7 +52,13 @@ struct BState {
     hits: Arc<AtomicU64>,
 }
 
-async fn echo(State(s): State<BState>, headers: HeaderMap, uri: axum::http::Uri, method: axum::http::Method, body: String) -> impl IntoResponse {
+async fn echo(
+    State(s): State<BState>,
+    headers: HeaderMap,
+    uri: axum::http::Uri,
+    method: axum::http::Method,
+    body: String,
+) -> impl IntoResponse {
     s.hits.fetch_add(1, Ordering::SeqCst);
     let h = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
     Json(serde_json::json!({
@@ -100,29 +101,14 @@ async fn ws(ws: WebSocketUpgrade) -> impl IntoResponse {
 pub async fn backend(name: &str) -> Backend {
     let healthy = Arc::new(AtomicBool::new(true));
     let hits = Arc::new(AtomicU64::new(0));
-    let st = BState {
-        name: name.into(),
-        healthy: healthy.clone(),
-        hits: hits.clone(),
-    };
-    let app = Router::new()
-        .route("/health", get(health))
-        .route("/slow", any(slow))
-        .route("/ws", any(ws))
-        .fallback(echo)
-        .with_state(st);
+    let st = BState { name: name.into(), healthy: healthy.clone(), hits: hits.clone() };
+    let app = Router::new().route("/health", get(health)).route("/slow", any(slow)).route("/ws", any(ws)).fallback(echo).with_state(st);
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     let handle = tokio::spawn(async move {
         axum::serve(l, app).await.unwrap();
     });
-    Backend {
-        name: name.into(),
-        addr,
-        healthy,
-        hits,
-        handle: Arc::new(handle),
-    }
+    Backend { name: name.into(), addr, healthy, hits, handle: Arc::new(handle) }
 }
 
 pub struct Proxy {
@@ -169,14 +155,7 @@ impl Proxy {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let p = Proxy {
-            child,
-            http,
-            https,
-            admin,
-            dir,
-            _tmp: None,
-        };
+        let p = Proxy { child, http, https, admin, dir, _tmp: None };
         for _ in 0..100 {
             if client().get(format!("http://{}/healthz", p.admin)).send().await.is_ok()
                 && tokio::net::TcpStream::connect(p.http).await.is_ok()
@@ -198,21 +177,12 @@ impl Proxy {
     }
 
     pub async fn activate(&self, snap: &GatewaySnapshot) -> reqwest::Response {
-        let env = SnapshotEnvelope {
-            digest: snap.digest(),
-            snapshot: snap.clone(),
-        };
+        let env = SnapshotEnvelope { digest: snap.digest(), snapshot: snap.clone() };
         self.put_envelope(&env).await
     }
 
     pub async fn put_envelope(&self, env: &SnapshotEnvelope) -> reqwest::Response {
-        client()
-            .put(format!("http://{}/v1/snapshot", self.admin))
-            .bearer_auth(TOKEN)
-            .json(env)
-            .send()
-            .await
-            .unwrap()
+        client().put(format!("http://{}/v1/snapshot", self.admin)).bearer_auth(TOKEN).json(env).send().await.unwrap()
     }
 
     pub async fn put_cert(&self, id: Uuid, version: i64, cert: &str, key: &str) -> reqwest::Response {
@@ -226,15 +196,7 @@ impl Proxy {
     }
 
     pub async fn status(&self) -> serde_json::Value {
-        client()
-            .get(format!("http://{}/v1/status", self.admin))
-            .bearer_auth(TOKEN)
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap()
+        client().get(format!("http://{}/v1/status", self.admin)).bearer_auth(TOKEN).send().await.unwrap().json().await.unwrap()
     }
 
     pub async fn get(&self, host: &str, path: &str) -> reqwest::Response {

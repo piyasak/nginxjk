@@ -28,7 +28,8 @@ async fn sw_enroll_inventory_scale_drain_rollout_rollback_demo() {
     let Some(env) = start("demo").await else { return };
     let admin = Api::bootstrap(&env).await;
     let approver = admin.create_user(&env, "carol", "administrator").await;
-    let cluster = admin.post("/api/v1/clusters", json!({"name": "demo", "environment": "development", "simulated": true})).await.ok(201).id();
+    let cluster =
+        admin.post("/api/v1/clusters", json!({"name": "demo", "environment": "development", "simulated": true})).await.ok(201).id();
     let tok = admin.post(&format!("/api/v1/clusters/{cluster}/enrollment-tokens"), json!({"kind": "agent"})).await.ok(201).body;
     let controller = format!("https://127.0.0.1:{}", env.agent_addr.port());
     let dir = tempfile::tempdir().unwrap();
@@ -46,17 +47,9 @@ async fn sw_enroll_inventory_scale_drain_rollout_rollback_demo() {
     assert!(reuse.is_err(), "token reuse must fail");
 
     let swarm: Arc<dyn SwarmApi> = Arc::new(FixtureSwarm::demo());
-    let agent = Agent {
-        controller: controller.clone(),
-        http: mtls_client(&id).unwrap(),
-        swarm: swarm.clone(),
-    };
+    let agent = Agent { controller: controller.clone(), http: mtls_client(&id).unwrap(), swarm: swarm.clone() };
     agent.push_inventory().await.unwrap();
-    let bg = Agent {
-        controller: controller.clone(),
-        http: mtls_client(&id).unwrap(),
-        swarm: swarm.clone(),
-    };
+    let bg = Agent { controller: controller.clone(), http: mtls_client(&id).unwrap(), swarm: swarm.clone() };
     let handle = tokio::spawn(bg.run(Duration::from_secs(1), Duration::from_millis(200)));
 
     let c = admin.get(&format!("/api/v1/clusters/{cluster}")).await.ok(200).body;
@@ -89,7 +82,10 @@ async fn sw_enroll_inventory_scale_drain_rollout_rollback_demo() {
     assert_eq!(stale.status, 409, "{}", stale.body);
     // Over the limit is refused.
     let over = admin
-        .post("/api/v1/changes", json!({"kind": "scale", "service_id": web["id"], "replicas": 500, "expected_version": web2["spec_version"]}))
+        .post(
+            "/api/v1/changes",
+            json!({"kind": "scale", "service_id": web["id"], "replicas": 500, "expected_version": web2["spec_version"]}),
+        )
         .await;
     assert_eq!(over.status, 422, "{}", over.body);
     // Global services cannot be scaled.
@@ -128,7 +124,10 @@ async fn sw_enroll_inventory_scale_drain_rollout_rollback_demo() {
     assert_eq!(unpinned.status, 422, "{}", unpinned.body);
     let new_image = format!("registry.example/demo-api@sha256:{}", "4".repeat(64));
     let up = admin
-        .post("/api/v1/changes", json!({"kind": "service_update", "service_id": api["id"], "image": new_image, "expected_version": api["spec_version"]}))
+        .post(
+            "/api/v1/changes",
+            json!({"kind": "service_update", "service_id": api["id"], "image": new_image, "expected_version": api["spec_version"]}),
+        )
         .await
         .ok(201);
     assert_eq!(admin.execute(&up.id()).await["status"], "succeeded");
@@ -165,11 +164,7 @@ async fn sw01_pilot_refuses_simulated_inputs() {
     let controller = format!("https://127.0.0.1:{}", env.agent_addr.port());
     let dir = tempfile::tempdir().unwrap();
     let id = enroll(&controller, tok["ca_pem"].as_str().unwrap(), tok["token"].as_str().unwrap(), "agent", "a", dir.path()).await.unwrap();
-    let agent = Agent {
-        controller,
-        http: mtls_client(&id).unwrap(),
-        swarm: Arc::new(FixtureSwarm::demo()),
-    };
+    let agent = Agent { controller, http: mtls_client(&id).unwrap(), swarm: Arc::new(FixtureSwarm::demo()) };
     let err = agent.push_inventory().await.unwrap_err().to_string();
     assert!(err.contains("simulated"), "{err}");
     // Never synced → unknown freshness, writes blocked.

@@ -72,12 +72,7 @@ pub async fn enroll(controller: &str, ca_pem: &str, token: &str, kind: &str, nam
         .build()?;
     let resp = client
         .post(format!("{}/agent/v1/enroll", controller.trim_end_matches('/')))
-        .json(&EnrollRequest {
-            token: token.trim().to_string(),
-            csr_pem: csr.pem()?,
-            kind: kind.into(),
-            name: name.into(),
-        })
+        .json(&EnrollRequest { token: token.trim().to_string(), csr_pem: csr.pem()?, kind: kind.into(), name: name.into() })
         .send()
         .await?;
     if !resp.status().is_success() {

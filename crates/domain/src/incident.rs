@@ -45,11 +45,7 @@ pub enum TransitionError {
 
 /// Validate a transition. `reason` is required when resolving and when closing a
 /// triaged incident as a documented false positive.
-pub fn check_transition(
-    from: IncidentState,
-    to: IncidentState,
-    reason: Option<&str>,
-) -> Result<(), TransitionError> {
+pub fn check_transition(from: IncidentState, to: IncidentState, reason: Option<&str>) -> Result<(), TransitionError> {
     use IncidentState::*;
     let allowed = matches!(
         (from, to),
@@ -62,10 +58,7 @@ pub fn check_transition(
             | (Resolved, Investigating)
     );
     if !allowed {
-        return Err(TransitionError::NotAllowed {
-            from: from.as_str(),
-            to: to.as_str(),
-        });
+        return Err(TransitionError::NotAllowed { from: from.as_str(), to: to.as_str() });
     }
     let needs_reason = matches!((from, to), (Investigating, Resolved) | (Triaged, Closed));
     if needs_reason && reason.map(str::trim).unwrap_or("").is_empty() {
@@ -89,10 +82,7 @@ mod tests {
 
     #[test]
     fn soc04_resolution_requires_reason() {
-        assert_eq!(
-            check_transition(Investigating, Resolved, Some("  ")),
-            Err(TransitionError::ReasonRequired)
-        );
+        assert_eq!(check_transition(Investigating, Resolved, Some("  ")), Err(TransitionError::ReasonRequired));
         assert_eq!(check_transition(Triaged, Closed, None), Err(TransitionError::ReasonRequired));
         assert!(check_transition(Triaged, Closed, Some("false positive")).is_ok());
     }

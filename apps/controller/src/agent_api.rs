@@ -28,9 +28,9 @@ use uuid::Uuid;
 use crate::audit::Audit;
 use crate::crypto::token_hash;
 use crate::error::{ApiError, ApiResult};
+use crate::services::inventory;
 use crate::services::pki::fingerprint_der;
 use crate::services::soc::{ingest, IngestContext};
-use crate::services::inventory;
 use crate::state::AppState;
 
 /// Fingerprint of the verified client certificate, if one was presented.
@@ -121,15 +121,14 @@ async fn enroll(State(state): State<AppState>, Json(req): Json<EnrollRequest>) -
         .write(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(Json(EnrollResponse {
-        identity_id: id,
-        cluster_id,
-        certificate_pem: cert_pem,
-        ca_pem: state.pki.ca_pem.clone(),
-    }))
+    Ok(Json(EnrollResponse { identity_id: id, cluster_id, certificate_pem: cert_pem, ca_pem: state.pki.ca_pem.clone() }))
 }
 
-async fn push_inventory(State(state): State<AppState>, Extension(peer): Extension<PeerCert>, Json(inv): Json<Inventory>) -> ApiResult<Json<SyncResponse>> {
+async fn push_inventory(
+    State(state): State<AppState>,
+    Extension(peer): Extension<PeerCert>,
+    Json(inv): Json<Inventory>,
+) -> ApiResult<Json<SyncResponse>> {
     let who = identity(&state, &peer, &["agent"]).await?;
     if inv.nodes.len() > 5000 || inv.services.len() > 10000 || inv.tasks.len() > 100000 {
         return Err(ApiError::invalid("inventory", "inventory exceeds supported size"));
@@ -192,17 +191,17 @@ async fn command_result(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn push_events(State(state): State<AppState>, Extension(peer): Extension<PeerCert>, Json(batch): Json<EventBatch>) -> ApiResult<Json<IngestResult>> {
+async fn push_events(
+    State(state): State<AppState>,
+    Extension(peer): Extension<PeerCert>,
+    Json(batch): Json<EventBatch>,
+) -> ApiResult<Json<IngestResult>> {
     let who = identity(&state, &peer, &["agent", "collector"]).await?;
     if batch.events.len() > rustgate_contracts::events::MAX_BATCH {
         return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "batch_too_large", "At most 1000 events per batch"));
     }
     record_source(&state, &who, batch.dropped_since_last as i64, batch.spool_bytes as i64).await?;
-    let ctx = IngestContext {
-        demo: false,
-        forced_cluster: Some(who.cluster_id),
-        agent_id: Some(who.id),
-    };
+    let ctx = IngestContext { demo: false, forced_cluster: Some(who.cluster_id), agent_id: Some(who.id) };
     Ok(Json(ingest(&state, batch.events, ctx).await?))
 }
 
@@ -236,7 +235,11 @@ async fn record_source(state: &AppState, who: &Identity, dropped: i64, spool: i6
     Ok(())
 }
 
-async fn heartbeat(State(state): State<AppState>, Extension(peer): Extension<PeerCert>, Json(hb): Json<Heartbeat>) -> ApiResult<StatusCode> {
+async fn heartbeat(
+    State(state): State<AppState>,
+    Extension(peer): Extension<PeerCert>,
+    Json(hb): Json<Heartbeat>,
+) -> ApiResult<StatusCode> {
     let mut who = identity(&state, &peer, &["agent", "collector"]).await?;
     if let Some(n) = hb.node {
         who.name = n.chars().filter(|c| c.is_ascii_alphanumeric() || "-._".contains(*c)).take(64).collect();
@@ -304,7 +307,9 @@ pub async fn serve(state: AppState, listener: TcpListener) -> anyhow::Result<()>
             let fp = tls.get_ref().1.peer_certificates().and_then(|c| c.first()).map(|c| fingerprint_der(c.as_ref()));
             let svc = app.layer(Extension(PeerCert(fp)));
             let svc = TowerToHyperService::new(svc.map_request(|r: hyper::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)));
-            if let Err(e) = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new()).serve_connection(TokioIo::new(tls), svc).await {
+            if let Err(e) =
+                hyper_util::server::conn::auto::Builder::new(TokioExecutor::new()).serve_connection(TokioIo::new(tls), svc).await
+            {
                 tracing::debug!(%addr, error = %e, "agent connection ended with error");
             }
         });

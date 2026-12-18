@@ -38,7 +38,8 @@ async fn enrolled_collector(env: &Env, admin: &Api, cluster: &str) -> Collector 
     let tok = admin.post(&format!("/api/v1/clusters/{cluster}/enrollment-tokens"), json!({"kind": "collector"})).await.ok(201).body;
     let controller = format!("https://127.0.0.1:{}", env.agent_addr.port());
     let dir = tempfile::tempdir().unwrap().keep();
-    let id = enroll(&controller, tok["ca_pem"].as_str().unwrap(), tok["token"].as_str().unwrap(), "collector", "falco-w1", &dir).await.unwrap();
+    let id =
+        enroll(&controller, tok["ca_pem"].as_str().unwrap(), tok["token"].as_str().unwrap(), "collector", "falco-w1", &dir).await.unwrap();
     Collector {
         controller,
         http: mtls_client(&id).unwrap(),
@@ -87,9 +88,10 @@ async fn webhook_receiver(cert: &(String, String), fail_first: usize) -> (u16, A
             let app = app.clone();
             tokio::spawn(async move {
                 if let Ok(tls) = acceptor.accept(tcp).await {
-                    let svc = hyper_util::service::TowerToHyperService::new(tower::ServiceExt::map_request(app, |r: hyper::Request<hyper::body::Incoming>| {
-                        r.map(axum::body::Body::new)
-                    }));
+                    let svc = hyper_util::service::TowerToHyperService::new(tower::ServiceExt::map_request(
+                        app,
+                        |r: hyper::Request<hyper::body::Incoming>| r.map(axum::body::Body::new),
+                    ));
                     let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
                         .serve_connection(hyper_util::rt::TokioIo::new(tls), svc)
                         .await;
@@ -107,7 +109,11 @@ async fn soc_falco_to_alert_dedupe_redaction_and_signed_webhook() {
     let Some(env) = start("pilot").await else { return };
     let admin = Api::bootstrap(&env).await;
     let (port, seen) = webhook_receiver(&env.webhook_cert, 2).await;
-    let hook = admin.post("/api/v1/webhooks", json!({"name": "soc", "url": format!("https://localhost:{port}/hook"), "min_severity": "high"})).await.ok(201).body;
+    let hook = admin
+        .post("/api/v1/webhooks", json!({"name": "soc", "url": format!("https://localhost:{port}/hook"), "min_severity": "high"}))
+        .await
+        .ok(201)
+        .body;
     let secret = hook["signing_secret"].as_str().unwrap().to_string();
     // Non-allowlisted and non-HTTPS webhooks are refused.
     assert_eq!(admin.post("/api/v1/webhooks", json!({"name": "x", "url": "http://localhost/hook"})).await.status, 422);
@@ -134,10 +140,9 @@ async fn soc_falco_to_alert_dedupe_redaction_and_signed_webhook() {
     assert!(!text.contains("supersecret") && !text.contains("abcdef123456"), "secrets must be redacted: {text}");
     assert_eq!(items[0]["cluster_id"], cluster, "cluster is enforced from the collector identity");
 
-    let alert = eventually(10, || async {
-        admin.get("/api/v1/alerts?rule_id=RUN-01").await.body.as_array().and_then(|a| a.first().cloned())
-    })
-    .await;
+    let alert =
+        eventually(10, || async { admin.get("/api/v1/alerts?rule_id=RUN-01").await.body.as_array().and_then(|a| a.first().cloned()) })
+            .await;
     assert_eq!(alert["severity"], "high");
     assert!(alert["detection_latency_secs"].as_f64().unwrap() < 60.0);
     let detail = admin.get(&format!("/api/v1/alerts/{}", alert["id"].as_str().unwrap())).await.ok(200).body;
@@ -192,10 +197,9 @@ async fn tel01_missing_heartbeat_opens_coverage_gap() {
         .execute(&env.state.db)
         .await
         .unwrap();
-    let alert = eventually(15, || async {
-        admin.get("/api/v1/alerts?rule_id=TEL-01").await.body.as_array().and_then(|a| a.first().cloned())
-    })
-    .await;
+    let alert =
+        eventually(15, || async { admin.get("/api/v1/alerts?rule_id=TEL-01").await.body.as_array().and_then(|a| a.first().cloned()) })
+            .await;
     assert_eq!(alert["severity"], "high");
     let m = admin.get("/api/v1/soc/metrics").await.ok(200).body;
     assert_eq!(m["coverage_gaps"], 1);
@@ -217,7 +221,11 @@ async fn soc04_incident_lifecycle_and_append_only_history() {
     collector.flush(&mut spool).await.unwrap();
     let alert = eventually(10, || async { admin.get("/api/v1/alerts").await.body.as_array().and_then(|a| a.first().cloned()) }).await;
 
-    let inc = admin.post("/api/v1/incidents", json!({"title": "Shell in api", "severity": "high", "alert_ids": [alert["id"]]})).await.ok(201).body;
+    let inc = admin
+        .post("/api/v1/incidents", json!({"title": "Shell in api", "severity": "high", "alert_ids": [alert["id"]]}))
+        .await
+        .ok(201)
+        .body;
     let id = inc["id"].as_str().unwrap().to_string();
     assert_eq!(inc["state"], "new");
     assert_eq!(inc["cluster_id"], cluster);
@@ -232,8 +240,17 @@ async fn soc04_incident_lifecycle_and_append_only_history() {
     assert_eq!(admin.post(&format!("/api/v1/incidents/{id}/transition"), tr("resolved", None, v)).await.status, 422);
     // Stale version is refused.
     assert_eq!(admin.post(&format!("/api/v1/incidents/{id}/transition"), tr("resolved", Some("r"), v - 1)).await.status, 412);
-    v = admin.post(&format!("/api/v1/incidents/{id}/transition"), tr("resolved", Some("Shell was an approved debug session"), v)).await.ok(200).body["version"].as_i64().unwrap();
-    admin.post(&format!("/api/v1/incidents/{id}/notes"), json!({"note": "Confirmed with owner; token=abc should be redacted"})).await.ok(200);
+    v = admin
+        .post(&format!("/api/v1/incidents/{id}/transition"), tr("resolved", Some("Shell was an approved debug session"), v))
+        .await
+        .ok(200)
+        .body["version"]
+        .as_i64()
+        .unwrap();
+    admin
+        .post(&format!("/api/v1/incidents/{id}/notes"), json!({"note": "Confirmed with owner; token=abc should be redacted"}))
+        .await
+        .ok(200);
     v = admin.post(&format!("/api/v1/incidents/{id}/transition"), tr("closed", None, v)).await.ok(200).body["version"].as_i64().unwrap();
     // Reopen.
     let d = admin.post(&format!("/api/v1/incidents/{id}/transition"), tr("investigating", None, v)).await.ok(200).body;
@@ -243,7 +260,8 @@ async fn soc04_incident_lifecycle_and_append_only_history() {
     assert!(!d.to_string().contains("token=abc"), "notes are redacted");
 
     // History and audit are append-only at the database level.
-    let upd = sqlx::query("UPDATE incident_history SET note = 'tampered' WHERE incident_id = $1::uuid").bind(&id).execute(&env.state.db).await;
+    let upd =
+        sqlx::query("UPDATE incident_history SET note = 'tampered' WHERE incident_id = $1::uuid").bind(&id).execute(&env.state.db).await;
     assert!(upd.is_err(), "incident history must be append-only");
     let del = sqlx::query("DELETE FROM audit_log").execute(&env.state.db).await;
     assert!(del.is_err(), "audit log must be append-only");
@@ -261,11 +279,7 @@ async fn swm01_exp01_inventory_change_detection_demo() {
     let dir = tempfile::tempdir().unwrap();
     let id = enroll(&controller, tok["ca_pem"].as_str().unwrap(), tok["token"].as_str().unwrap(), "agent", "a", dir.path()).await.unwrap();
     let push = |inv: rustgate_contracts::agent::Inventory| {
-        let agent = Agent {
-            controller: controller.clone(),
-            http: mtls_client(&id).unwrap(),
-            swarm: Arc::new(FixtureSwarm::new(inv)),
-        };
+        let agent = Agent { controller: controller.clone(), http: mtls_client(&id).unwrap(), swarm: Arc::new(FixtureSwarm::new(inv)) };
         async move { agent.push_inventory().await.unwrap() }
     };
     use rustgate_agent::swarm::SwarmApi;
@@ -317,8 +331,10 @@ async fn cfg01_out_of_band_proxy_change_detected() {
     let (rev, job) = admin.publish_current().await;
     assert_eq!(job["status"], "succeeded");
     // Out-of-band activation of a different snapshot using the proxy admin token.
-    let mut snap: rustgate_contracts::snapshot::GatewaySnapshot =
-        serde_json::from_value(admin.get(&format!("/api/v1/revisions/{}", rev["id"].as_str().unwrap())).await.ok(200).body["snapshot"].clone()).unwrap();
+    let mut snap: rustgate_contracts::snapshot::GatewaySnapshot = serde_json::from_value(
+        admin.get(&format!("/api/v1/revisions/{}", rev["id"].as_str().unwrap())).await.ok(200).body["snapshot"].clone(),
+    )
+    .unwrap();
     snap.revision = 99;
     snap.routes.clear();
     let r = http()
@@ -329,10 +345,9 @@ async fn cfg01_out_of_band_proxy_change_detected() {
         .await
         .unwrap();
     assert_eq!(r.status().as_u16(), 200);
-    let alert = eventually(15, || async {
-        admin.get("/api/v1/alerts?rule_id=CFG-01").await.body.as_array().and_then(|a| a.first().cloned())
-    })
-    .await;
+    let alert =
+        eventually(15, || async { admin.get("/api/v1/alerts?rule_id=CFG-01").await.body.as_array().and_then(|a| a.first().cloned()) })
+            .await;
     assert_eq!(alert["severity"], "high");
     let ov = admin.get("/api/v1/overview").await.ok(200).body;
     assert_eq!(ov["gateways"][0]["sync_state"], "drift");

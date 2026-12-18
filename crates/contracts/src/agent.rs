@@ -119,25 +119,10 @@ pub struct Inventory {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AgentCommand {
-    Scale {
-        service_id: String,
-        expected_version: i64,
-        replicas: i64,
-    },
-    SetAvailability {
-        node_id: String,
-        expected_version: i64,
-        availability: String,
-    },
-    UpdateImage {
-        service_id: String,
-        expected_version: i64,
-        image: String,
-    },
-    RollbackService {
-        service_id: String,
-        expected_version: i64,
-    },
+    Scale { service_id: String, expected_version: i64, replicas: i64 },
+    SetAvailability { node_id: String, expected_version: i64, availability: String },
+    UpdateImage { service_id: String, expected_version: i64, image: String },
+    RollbackService { service_id: String, expected_version: i64 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

@@ -39,10 +39,7 @@ pub struct GatewayRow {
 pub const GATEWAY_COLUMNS: &str = "id, name, environment, cluster_id, trusted_proxies, approved_networks, management_networks, proxy_networks, proxy_admin_url, active_revision, acknowledged_digest, observed_revision, observed_digest, observed_at, proxy_ready, deploying, version";
 
 pub async fn load_gateway<'e, E: sqlx::PgExecutor<'e>>(db: E, id: Uuid) -> sqlx::Result<Option<GatewayRow>> {
-    sqlx::query_as(&format!("SELECT {GATEWAY_COLUMNS} FROM gateways WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(db)
-        .await
+    sqlx::query_as(&format!("SELECT {GATEWAY_COLUMNS} FROM gateways WHERE id = $1")).bind(id).fetch_optional(db).await
 }
 
 pub fn parse_nets(v: &[String]) -> Vec<IpNet> {
@@ -88,16 +85,17 @@ struct PoolRow {
 }
 
 fn issue(code: &str, message: String, route_id: Option<Uuid>) -> ValidationIssue {
-    ValidationIssue {
-        code: code.into(),
-        message,
-        route_id,
-    }
+    ValidationIssue { code: code.into(), message, route_id }
 }
 
 /// Assemble the candidate snapshot and collect validation issues beyond the structural
 /// checks performed by `contracts::snapshot::compile`.
-pub async fn build_candidate(db: &PgPool, gw: &GatewayRow, number: i64, stale_after_secs: i64) -> ApiResult<(GatewaySnapshot, Vec<ValidationIssue>)> {
+pub async fn build_candidate(
+    db: &PgPool,
+    gw: &GatewayRow,
+    number: i64,
+    stale_after_secs: i64,
+) -> ApiResult<(GatewaySnapshot, Vec<ValidationIssue>)> {
     let settings = settings_of(gw);
     let mut issues = Vec::new();
     let routes: Vec<RouteRow> = sqlx::query_as(
@@ -160,12 +158,13 @@ pub async fn build_candidate(db: &PgPool, gw: &GatewayRow, number: i64, stale_af
         });
     }
 
-    let policy_rows: Vec<(Uuid, String, Vec<String>, Vec<String>, Option<i32>, Option<i32>, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
-        "SELECT id, name, allow_cidrs, deny_cidrs, rate_per_sec, burst, archived_at FROM policies WHERE id = ANY($1) ORDER BY name",
-    )
-    .bind(&policy_ids)
-    .fetch_all(db)
-    .await?;
+    let policy_rows: Vec<(Uuid, String, Vec<String>, Vec<String>, Option<i32>, Option<i32>, Option<chrono::DateTime<chrono::Utc>>)> =
+        sqlx::query_as(
+            "SELECT id, name, allow_cidrs, deny_cidrs, rate_per_sec, burst, archived_at FROM policies WHERE id = ANY($1) ORDER BY name",
+        )
+        .bind(&policy_ids)
+        .fetch_all(db)
+        .await?;
     let mut policies = Vec::new();
     for (id, name, allow, deny, rate, burst, archived) in policy_rows {
         if archived.is_some() {
@@ -182,14 +181,15 @@ pub async fn build_candidate(db: &PgPool, gw: &GatewayRow, number: i64, stale_af
         });
     }
 
-    let cert_rows: Vec<(Uuid, i64, String, Vec<String>, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
-        "SELECT c.id, v.version, v.fingerprint_sha256, v.sans, v.not_after, c.archived_at
+    let cert_rows: Vec<(Uuid, i64, String, Vec<String>, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>)> =
+        sqlx::query_as(
+            "SELECT c.id, v.version, v.fingerprint_sha256, v.sans, v.not_after, c.archived_at
          FROM certificates c JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version
          WHERE c.id = ANY($1)",
-    )
-    .bind(&cert_ids)
-    .fetch_all(db)
-    .await?;
+        )
+        .bind(&cert_ids)
+        .fetch_all(db)
+        .await?;
     let now = chrono::Utc::now();
     let mut certificates = Vec::new();
     for (id, version, fp, sans, not_after, archived) in cert_rows {
@@ -200,13 +200,7 @@ pub async fn build_candidate(db: &PgPool, gw: &GatewayRow, number: i64, stale_af
         if not_after <= now {
             issues.push(issue("certificate_expired", format!("certificate {id} v{version} has expired"), None));
         }
-        certificates.push(CertRef {
-            id,
-            version,
-            fingerprint_sha256: fp,
-            sans,
-            not_after,
-        });
+        certificates.push(CertRef { id, version, fingerprint_sha256: fp, sans, not_after });
     }
     certificates.sort_by_key(|c| c.id);
 
@@ -240,17 +234,23 @@ pub async fn build_candidate(db: &PgPool, gw: &GatewayRow, number: i64, stale_af
 
 /// Resolve a Swarm-backed pool into targets. Uses the stable Docker service ID; names are
 /// resolved from current inventory at compile time.
-async fn swarm_targets(db: &PgPool, gw: &GatewayRow, p: &PoolRow, stale_after_secs: i64) -> ApiResult<Result<(Vec<TargetSpec>, String), ValidationIssue>> {
+async fn swarm_targets(
+    db: &PgPool,
+    gw: &GatewayRow,
+    p: &PoolRow,
+    stale_after_secs: i64,
+) -> ApiResult<Result<(Vec<TargetSpec>, String), ValidationIssue>> {
     let Some(service_id) = p.service_id else {
         return Ok(Err(issue("swarm_pool_without_service", format!("pool '{}' has no service", p.name), None)));
     };
-    let row: Option<(String, String, Value, Value, Option<chrono::DateTime<chrono::Utc>>, Option<chrono::DateTime<chrono::Utc>>, Uuid)> = sqlx::query_as(
-        "SELECT s.external_id, s.name, s.networks, s.published_ports, s.removed_at, c.last_sync_at, c.id
+    let row: Option<(String, String, Value, Value, Option<chrono::DateTime<chrono::Utc>>, Option<chrono::DateTime<chrono::Utc>>, Uuid)> =
+        sqlx::query_as(
+            "SELECT s.external_id, s.name, s.networks, s.published_ports, s.removed_at, c.last_sync_at, c.id
          FROM services s JOIN clusters c ON c.id = s.cluster_id WHERE s.id = $1",
-    )
-    .bind(service_id)
-    .fetch_optional(db)
-    .await?;
+        )
+        .bind(service_id)
+        .fetch_optional(db)
+        .await?;
     let Some((external_id, name, networks, published, removed, last_sync, cluster_id)) = row else {
         return Ok(Err(issue("unknown_service", format!("pool '{}' references an unknown service", p.name), None)));
     };
@@ -259,7 +259,11 @@ async fn swarm_targets(db: &PgPool, gw: &GatewayRow, p: &PoolRow, stale_after_se
     }
     let fresh = last_sync.map(|t| (chrono::Utc::now() - t).num_seconds() <= stale_after_secs).unwrap_or(false);
     if !fresh {
-        return Ok(Err(issue("inventory_stale", format!("inventory for service {name} is stale; reconnect the agent before publishing"), None)));
+        return Ok(Err(issue(
+            "inventory_stale",
+            format!("inventory for service {name} is stale; reconnect the agent before publishing"),
+            None,
+        )));
     }
     let port = p.service_port.unwrap_or(0);
     if port <= 0 {
@@ -302,14 +306,14 @@ async fn swarm_targets(db: &PgPool, gw: &GatewayRow, p: &PoolRow, stale_after_se
                 .into_iter()
                 .filter_map(|(a,)| a)
                 .filter(|a| a.parse::<IpAddr>().map(|ip| approved.iter().any(|n| n.contains(&ip))).unwrap_or(false))
-                .map(|a| TargetSpec {
-                    address: format!("{a}:{}", pp.published_port),
-                })
+                .map(|a| TargetSpec { address: format!("{a}:{}", pp.published_port) })
                 .collect();
             if targets.is_empty() {
                 return Ok(Err(issue(
                     "published_endpoint_not_approved",
-                    format!("no node address for service {name} is inside an approved network; an administrator must approve the network first"),
+                    format!(
+                        "no node address for service {name} is inside an approved network; an administrator must approve the network first"
+                    ),
                     None,
                 )));
             }
@@ -325,11 +329,7 @@ pub fn diff(before: Option<&GatewaySnapshot>, after: &GatewaySnapshot) -> Vec<Va
     let empty = GatewaySnapshot {
         gateway_id: after.gateway_id,
         revision: 0,
-        settings: GatewaySettings {
-            trusted_proxies: vec![],
-            approved_networks: vec![],
-            management_networks: vec![],
-        },
+        settings: GatewaySettings { trusted_proxies: vec![], approved_networks: vec![], management_networks: vec![] },
         routes: vec![],
         pools: vec![],
         policies: vec![],

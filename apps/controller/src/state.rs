@@ -37,9 +37,6 @@ pub struct AppState {
 
 impl AppState {
     pub fn publish(&self, topic: &str, id: Option<String>) {
-        let _ = self.stream.send(StreamEvent {
-            topic: topic.to_string(),
-            id,
-        });
+        let _ = self.stream.send(StreamEvent { topic: topic.to_string(), id });
     }
 }

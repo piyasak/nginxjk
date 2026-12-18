@@ -35,8 +35,7 @@ pub fn parse_request_host(raw: &str) -> Result<String, HostError> {
         // IPv6 literal
         let end = rest.find(']').ok_or(HostError::InvalidLabel)?;
         let ip = &rest[..end];
-        ip.parse::<std::net::Ipv6Addr>()
-            .map_err(|_| HostError::InvalidLabel)?;
+        ip.parse::<std::net::Ipv6Addr>().map_err(|_| HostError::InvalidLabel)?;
         let after = &rest[end + 1..];
         if !after.is_empty() {
             let port = after.strip_prefix(':').ok_or(HostError::InvalidPort)?;
@@ -83,10 +82,7 @@ fn validate_dns_name(host: &str) -> Result<(), HostError> {
         if label.starts_with('-') || label.ends_with('-') {
             return Err(HostError::InvalidLabel);
         }
-        if !label
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        {
+        if !label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
             return Err(HostError::InvalidLabel);
         }
     }
@@ -99,10 +95,7 @@ mod tests {
 
     #[test]
     fn px01_route_host_is_lowercased() {
-        assert_eq!(
-            normalize_route_host("Grafana.Example.TEST.").unwrap(),
-            "grafana.example.test"
-        );
+        assert_eq!(normalize_route_host("Grafana.Example.TEST.").unwrap(), "grafana.example.test");
     }
 
     #[test]

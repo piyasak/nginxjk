@@ -37,9 +37,8 @@ pub struct CertInfo {
 
 /// Parse the leaf certificate metadata (no key check).
 pub fn parse_certificate(cert_pem: &str) -> Result<CertInfo, CertError> {
-    let pems: Vec<Pem> = Pem::iter_from_buffer(cert_pem.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| CertError::InvalidCertificate)?;
+    let pems: Vec<Pem> =
+        Pem::iter_from_buffer(cert_pem.as_bytes()).collect::<Result<Vec<_>, _>>().map_err(|_| CertError::InvalidCertificate)?;
     let certs: Vec<&Pem> = pems.iter().filter(|p| p.label == "CERTIFICATE").collect();
     let leaf = certs.first().ok_or(CertError::InvalidCertificate)?;
     let x = leaf.parse_x509().map_err(|_| CertError::InvalidCertificate)?;
@@ -48,9 +47,7 @@ pub fn parse_certificate(cert_pem: &str) -> Result<CertInfo, CertError> {
         for n in &ext.value.general_names {
             match n {
                 GeneralName::DNSName(d) => sans.push(d.to_ascii_lowercase()),
-                GeneralName::IPAddress(b) if b.len() == 4 => {
-                    sans.push(format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]))
-                }
+                GeneralName::IPAddress(b) if b.len() == 4 => sans.push(format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3])),
                 _ => {}
             }
         }
@@ -82,12 +79,7 @@ pub fn san_covers(san: &str, host: &str) -> bool {
 }
 
 /// Full upload validation: parse, validity window, key match and host coverage.
-pub fn validate_upload(
-    cert_pem: &str,
-    key_pem: &str,
-    now: DateTime<Utc>,
-    hosts: &[String],
-) -> Result<CertInfo, CertError> {
+pub fn validate_upload(cert_pem: &str, key_pem: &str, now: DateTime<Utc>, hosts: &[String]) -> Result<CertInfo, CertError> {
     let info = parse_certificate(cert_pem)?;
     if info.not_after <= now {
         return Err(CertError::Expired);
@@ -107,8 +99,7 @@ pub fn validate_upload(
 /// Check that `key_pem` is the private key for the leaf certificate in `cert_pem`.
 pub fn key_matches(cert_pem: &str, key_pem: &str) -> Result<(), CertError> {
     let kp = rcgen::KeyPair::from_pem(key_pem).map_err(|_| CertError::InvalidKey)?;
-    let (_, pem) = x509_parser::pem::parse_x509_pem(cert_pem.as_bytes())
-        .map_err(|_| CertError::InvalidCertificate)?;
+    let (_, pem) = x509_parser::pem::parse_x509_pem(cert_pem.as_bytes()).map_err(|_| CertError::InvalidCertificate)?;
     let x = pem.parse_x509().map_err(|_| CertError::InvalidCertificate)?;
     let cert_spki = x.tbs_certificate.subject_pki.raw;
     if kp.public_key_der() != cert_spki {
@@ -159,10 +150,7 @@ mod tests {
         let (_, k2) = make(&["a.test"], 90, -1);
         assert_eq!(validate_upload(&c1, &k2, Utc::now(), &[]), Err(CertError::KeyMismatch));
         let (c3, k3) = make(&["a.test"], 90, -1);
-        assert_eq!(
-            validate_upload(&c3, &k3, Utc::now(), &["b.test".into()]),
-            Err(CertError::HostNotCovered("b.test".into()))
-        );
+        assert_eq!(validate_upload(&c3, &k3, Utc::now(), &["b.test".into()]), Err(CertError::HostNotCovered("b.test".into())));
         assert_eq!(validate_upload("junk", &k3, Utc::now(), &[]), Err(CertError::InvalidCertificate));
     }
 

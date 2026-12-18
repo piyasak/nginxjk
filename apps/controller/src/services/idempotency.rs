@@ -17,7 +17,8 @@ pub fn key_from(headers: &HeaderMap) -> ApiResult<Option<String>> {
 }
 
 pub fn require_key(headers: &HeaderMap) -> ApiResult<String> {
-    key_from(headers)?.ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "idempotency_key_required", "Idempotency-Key header is required"))
+    key_from(headers)?
+        .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, "idempotency_key_required", "Idempotency-Key header is required"))
 }
 
 /// Returns a previously stored response for the key, or None if the key is new.
@@ -30,15 +31,21 @@ pub async fn lookup(db: &PgPool, user: Uuid, key: &str, digest: &str) -> ApiResu
             .await?;
     match row {
         None => Ok(None),
-        Some((d, _, _)) if d != digest => Err(ApiError::conflict(
-            "idempotency_key_reused",
-            "This Idempotency-Key was already used with different content",
-        )),
+        Some((d, _, _)) if d != digest => {
+            Err(ApiError::conflict("idempotency_key_reused", "This Idempotency-Key was already used with different content"))
+        }
         Some((_, s, body)) => Ok(Some((StatusCode::from_u16(s as u16).unwrap_or(StatusCode::OK), body))),
     }
 }
 
-pub async fn store<'e, E: sqlx::PgExecutor<'e>>(db: E, user: Uuid, key: &str, digest: &str, status: StatusCode, body: &Value) -> sqlx::Result<()> {
+pub async fn store<'e, E: sqlx::PgExecutor<'e>>(
+    db: E,
+    user: Uuid,
+    key: &str,
+    digest: &str,
+    status: StatusCode,
+    body: &Value,
+) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO idempotency_keys (user_id, key, request_digest, response_status, response_body) VALUES ($1,$2,$3,$4,$5)
          ON CONFLICT (user_id, key) DO NOTHING",

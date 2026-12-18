@@ -37,11 +37,7 @@ impl Collector {
                 continue;
             }
             let n = batch.len();
-            let body = EventBatch {
-                events: batch,
-                dropped_since_last: spool.dropped,
-                spool_bytes: spool.bytes(),
-            };
+            let body = EventBatch { events: batch, dropped_since_last: spool.dropped, spool_bytes: spool.bytes() };
             let r = self.http.post(self.url("/agent/v1/events")).json(&body).send().await?;
             if !r.status().is_success() {
                 anyhow::bail!("controller refused batch: {}", r.status());

@@ -16,10 +16,7 @@ pub async fn probe_once(pool: &PoolSpec, addr: &str, settings: &GatewaySettings,
     let (host, port) = parse_target(addr).ok_or("invalid target")?;
     let addrs: Vec<SocketAddr> = match host.parse::<IpAddr>() {
         Ok(ip) => vec![SocketAddr::new(ip, port)],
-        Err(_) => tokio::net::lookup_host((host.as_str(), port))
-            .await
-            .map_err(|e| format!("resolve: {e}"))?
-            .collect(),
+        Err(_) => tokio::net::lookup_host((host.as_str(), port)).await.map_err(|e| format!("resolve: {e}"))?.collect(),
     };
     let pinned = addrs
         .into_iter()
@@ -80,10 +77,7 @@ pub async fn run(state: Arc<ProxyState>) {
                 let key = (pool.id, t.address.clone());
                 let mut entry = state.health.entry(key.clone()).or_default();
                 let due = !entry.in_flight
-                    && entry
-                        .last_probe_instant
-                        .map(|i| i.elapsed() >= Duration::from_millis(pool.health.interval_ms))
-                        .unwrap_or(true);
+                    && entry.last_probe_instant.map(|i| i.elapsed() >= Duration::from_millis(pool.health.interval_ms)).unwrap_or(true);
                 if !due {
                     continue;
                 }

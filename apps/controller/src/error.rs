@@ -43,13 +43,7 @@ pub type ApiResult<T> = Result<T, ApiError>;
 
 impl ApiError {
     pub fn new(status: StatusCode, code: &str, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            code: code.into(),
-            message: message.into(),
-            field_errors: vec![],
-            details: None,
-        }
+        Self { status, code: code.into(), message: message.into(), field_errors: vec![], details: None }
     }
     pub fn unauthorized() -> Self {
         Self::new(StatusCode::UNAUTHORIZED, "unauthenticated", "Sign in required")
@@ -75,10 +69,7 @@ impl ApiError {
             status: StatusCode::UNPROCESSABLE_ENTITY,
             code: "invalid_fields".into(),
             message: "One or more fields are invalid".into(),
-            field_errors: vec![FieldError {
-                field: field.into(),
-                message,
-            }],
+            field_errors: vec![FieldError { field: field.into(), message }],
             details: None,
         }
     }

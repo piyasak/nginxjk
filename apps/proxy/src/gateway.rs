@@ -68,12 +68,7 @@ fn http_error(status: u16, why: &'static str) -> Box<Error> {
 
 impl Gateway {
     fn pick_target(&self, active: &Active, pool: &PoolSpec) -> Option<String> {
-        let healthy: Vec<&str> = pool
-            .targets
-            .iter()
-            .map(|t| t.address.as_str())
-            .filter(|a| self.state.is_healthy(pool.id, a))
-            .collect();
+        let healthy: Vec<&str> = pool.targets.iter().map(|t| t.address.as_str()).filter(|a| self.state.is_healthy(pool.id, a)).collect();
         if healthy.is_empty() {
             return None;
         }
@@ -104,22 +99,14 @@ impl ProxyHttp for Gateway {
     }
 
     async fn request_filter(&self, session: &mut Session, ctx: &mut Ctx) -> Result<bool> {
-        ctx.tls = session
-            .as_downstream()
-            .digest()
-            .and_then(|d| d.ssl_digest.as_ref())
-            .is_some();
+        ctx.tls = session.as_downstream().digest().and_then(|d| d.ssl_digest.as_ref()).is_some();
         let Some(active) = self.state.active.load_full() else {
             return respond(session, ctx, 503, "gateway not ready: no verified routing snapshot\n", &[]).await;
         };
         ctx.active = Some(active.clone());
 
         let req = session.req_header();
-        let raw_host = req
-            .uri
-            .authority()
-            .map(|a| a.as_str().to_string())
-            .or_else(|| header_str(req, "host").map(str::to_string));
+        let raw_host = req.uri.authority().map(|a| a.as_str().to_string()).or_else(|| header_str(req, "host").map(str::to_string));
         let path = req.uri.path().to_string();
         let query = req.uri.query().map(str::to_string);
         let upgrade = header_str(req, "upgrade").is_some();
@@ -180,14 +167,7 @@ impl ProxyHttp for Gateway {
             }
         }
 
-        let pool = active
-            .compiled
-            .snapshot
-            .pools
-            .iter()
-            .find(|p| p.id == route.pool_id)
-            .cloned()
-            .expect("validated snapshot");
+        let pool = active.compiled.snapshot.pools.iter().find(|p| p.id == route.pool_id).cloned().expect("validated snapshot");
         if let Some(len) = content_length {
             if len > pool.max_body_bytes {
                 return respond(session, ctx, 413, "request body too large\n", &[]).await;
@@ -320,18 +300,11 @@ impl ProxyHttp for Gateway {
             let _ = respond(session, ctx, code, body, &[]).await;
         }
         ctx.error_status = Some(code);
-        FailToProxy {
-            error_code: code,
-            can_reuse_downstream: false,
-        }
+        FailToProxy { error_code: code, can_reuse_downstream: false }
     }
 
     async fn logging(&self, session: &mut Session, e: Option<&Error>, ctx: &mut Ctx) {
-        let status = session
-            .response_written()
-            .map(|r| r.status.as_u16())
-            .or(ctx.error_status)
-            .unwrap_or(0);
+        let status = session.response_written().map(|r| r.status.as_u16()).or(ctx.error_status).unwrap_or(0);
         let latency = ctx.start.elapsed().as_secs_f64() * 1000.0;
         if let Some(route) = &ctx.route {
             self.state.metrics.record(route.id, status, latency);

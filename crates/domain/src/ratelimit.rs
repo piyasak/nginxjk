@@ -12,12 +12,7 @@ pub struct TokenBucket {
 impl TokenBucket {
     pub fn new(rate_per_sec: u32, burst: u32, now_ms: u64) -> Self {
         let burst = burst.max(1) as f64;
-        Self {
-            rate_per_sec: rate_per_sec as f64,
-            burst,
-            tokens: burst,
-            last_ms: now_ms,
-        }
+        Self { rate_per_sec: rate_per_sec as f64, burst, tokens: burst, last_ms: now_ms }
     }
 
     /// Try to take one token. Returns false when the request must be rejected with 429.

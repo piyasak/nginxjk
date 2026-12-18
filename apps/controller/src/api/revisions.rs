@@ -121,7 +121,8 @@ pub async fn load_revision(state: &AppState, id: Uuid) -> ApiResult<Revision> {
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::not_found("revision"))?;
-    let (active,): (i64,) = sqlx::query_as("SELECT active_revision FROM gateways WHERE id = $1").bind(r.gateway_id).fetch_one(&state.db).await?;
+    let (active,): (i64,) =
+        sqlx::query_as("SELECT active_revision FROM gateways WHERE id = $1").bind(r.gateway_id).fetch_one(&state.db).await?;
     r.active = active == r.number;
     Ok(r)
 }
@@ -135,10 +136,11 @@ pub struct RevQuery {
 pub async fn list_revisions(State(state): State<AppState>, p: Principal, Query(q): Query<RevQuery>) -> ApiResult<Json<Vec<Revision>>> {
     let gw = gateway_or_default(&state, q.gateway_id).await?;
     authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(gw.id), "revisions.list", "revision", None).await?;
-    let mut rows: Vec<Revision> = sqlx::query_as(&format!("SELECT {REVISION_COLUMNS} FROM revisions WHERE gateway_id = $1 ORDER BY number DESC LIMIT 200"))
-        .bind(gw.id)
-        .fetch_all(&state.db)
-        .await?;
+    let mut rows: Vec<Revision> =
+        sqlx::query_as(&format!("SELECT {REVISION_COLUMNS} FROM revisions WHERE gateway_id = $1 ORDER BY number DESC LIMIT 200"))
+            .bind(gw.id)
+            .fetch_all(&state.db)
+            .await?;
     for r in &mut rows {
         r.active = r.number == gw.active_revision;
     }
@@ -182,10 +184,16 @@ pub async fn create_revision(State(state): State<AppState>, p: Principal, Json(r
 #[utoipa::path(get, path = "/api/v1/revisions/{id}", tag = "revisions", params(("id" = Uuid, Path)), responses((status = 200, body = RevisionDetail)))]
 pub async fn get_revision(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Json<RevisionDetail>> {
     let revision = load_revision(&state, id).await?;
-    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(revision.gateway_id), "revisions.get", "revision", Some(id.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::ViewRoutes,
+        ResourceScope::gateway(revision.gateway_id),
+        "revisions.get",
+        "revision",
+        Some(id.to_string()),
+    )
+    .await?;
     let (snap,): (Value,) = sqlx::query_as("SELECT snapshot FROM revisions WHERE id = $1").bind(id).fetch_one(&state.db).await?;
-    Ok(Json(RevisionDetail {
-        revision,
-        snapshot: serde_json::from_value(snap).map_err(|_| ApiError::internal())?,
-    }))
+    Ok(Json(RevisionDetail { revision, snapshot: serde_json::from_value(snap).map_err(|_| ApiError::internal())? }))
 }

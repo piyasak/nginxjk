@@ -29,26 +29,25 @@ impl Agent {
 
     pub async fn execute(&self, cmd: &AgentCommand) -> CommandResult {
         let res = match cmd {
-            AgentCommand::Scale { service_id, expected_version, replicas } => self.swarm.scale(service_id, *expected_version, *replicas).await,
+            AgentCommand::Scale { service_id, expected_version, replicas } => {
+                self.swarm.scale(service_id, *expected_version, *replicas).await
+            }
             AgentCommand::SetAvailability { node_id, expected_version, availability } => {
                 self.swarm.set_availability(node_id, *expected_version, availability).await
             }
-            AgentCommand::UpdateImage { service_id, expected_version, image } => self.swarm.update_image(service_id, *expected_version, image).await,
-            AgentCommand::RollbackService { service_id, expected_version } => self.swarm.rollback_service(service_id, *expected_version).await,
+            AgentCommand::UpdateImage { service_id, expected_version, image } => {
+                self.swarm.update_image(service_id, *expected_version, image).await
+            }
+            AgentCommand::RollbackService { service_id, expected_version } => {
+                self.swarm.rollback_service(service_id, *expected_version).await
+            }
         };
         match res {
-            Ok(()) => CommandResult {
-                status: "succeeded".into(),
-                message: "applied".into(),
-            },
-            Err(e) if e.downcast_ref::<crate::swarm::StaleVersion>().is_some() => CommandResult {
-                status: "rejected".into(),
-                message: e.to_string(),
-            },
-            Err(e) => CommandResult {
-                status: "failed".into(),
-                message: e.to_string(),
-            },
+            Ok(()) => CommandResult { status: "succeeded".into(), message: "applied".into() },
+            Err(e) if e.downcast_ref::<crate::swarm::StaleVersion>().is_some() => {
+                CommandResult { status: "rejected".into(), message: e.to_string() }
+            }
+            Err(e) => CommandResult { status: "failed".into(), message: e.to_string() },
         }
     }
 

@@ -20,11 +20,7 @@ pub struct Spool {
 impl Spool {
     pub fn open(dir: &Path, max_bytes: u64) -> anyhow::Result<Spool> {
         std::fs::create_dir_all(dir)?;
-        Ok(Spool {
-            dir: dir.to_path_buf(),
-            max_bytes,
-            dropped: 0,
-        })
+        Ok(Spool { dir: dir.to_path_buf(), max_bytes, dropped: 0 })
     }
 
     fn segments(&self) -> anyhow::Result<Vec<PathBuf>> {

@@ -49,11 +49,7 @@ async fn px01_matching_rules_and_unknown_host() {
     let p = Proxy::start().await;
     let mut api = route(101, "shop.test", "/api", 11);
     api.strip_prefix = true;
-    let snap = snapshot(
-        1,
-        vec![route(100, "shop.test", "/", 10), api],
-        vec![pool(10, &[a.address()]), pool(11, &[b.address()])],
-    );
+    let snap = snapshot(1, vec![route(100, "shop.test", "/", 10), api], vec![pool(10, &[a.address()]), pool(11, &[b.address()])]);
     assert_eq!(p.activate(&snap).await.status(), 200);
     let v: Value = p.get("shop.test", "/api/orders").await.json().await.unwrap();
     assert_eq!(v["backend"], "api");
@@ -74,9 +70,7 @@ async fn px01_matching_rules_and_unknown_host() {
 async fn raw_get(addr: std::net::SocketAddr, host: &str, path: &str) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
-    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes())
-        .await
-        .unwrap();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
     let mut buf = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await;
     String::from_utf8_lossy(&buf).to_string()
@@ -102,10 +96,7 @@ async fn px06_rejected_snapshot_keeps_active_revision() {
     assert_eq!(body["code"], "invalid_snapshot");
 
     // tampered digest
-    let mut env = SnapshotEnvelope {
-        digest: good.digest(),
-        snapshot: good.clone(),
-    };
+    let mut env = SnapshotEnvelope { digest: good.digest(), snapshot: good.clone() };
     env.snapshot.revision = 3;
     env.snapshot.pools[0].targets[0].address = b.address();
     assert_eq!(p.put_envelope(&env).await.status(), 422);
@@ -175,11 +166,7 @@ async fn px02_502_on_connection_failure_504_on_timeout_no_replay() {
     let mut slowp = pool(11, &[slow.address()]);
     slowp.health.enabled = false;
     slowp.timeouts.response_header_ms = 500;
-    let snap = snapshot(
-        1,
-        vec![route(100, "dead.test", "/", 10), route(101, "slow.test", "/", 11)],
-        vec![dead, slowp],
-    );
+    let snap = snapshot(1, vec![route(100, "dead.test", "/", 10), route(101, "slow.test", "/", 11)], vec![dead, slowp]);
     assert_eq!(p.activate(&snap).await.status(), 200);
     assert_eq!(p.get("dead.test", "/").await.status(), 502);
     let r = p.get("slow.test", "/slow").await;
@@ -197,11 +184,7 @@ async fn px02_502_on_connection_failure_504_on_timeout_no_replay() {
 async fn px04_cidr_rate_limit_and_forged_forwarding() {
     let a = backend("a").await;
     let p = Proxy::start().await;
-    let mut snap = snapshot(
-        1,
-        vec![route(100, "open.test", "/", 10), route(101, "deny.test", "/", 10)],
-        vec![pool(10, &[a.address()])],
-    );
+    let mut snap = snapshot(1, vec![route(100, "open.test", "/", 10), route(101, "deny.test", "/", 10)], vec![pool(10, &[a.address()])]);
     snap.routes[0].policy_id = Some(Uuid::from_u128(50));
     snap.routes[1].policy_id = Some(Uuid::from_u128(51));
     snap.policies = vec![
@@ -224,13 +207,7 @@ async fn px04_cidr_rate_limit_and_forged_forwarding() {
     ];
     assert_eq!(p.activate(&snap).await.status(), 200);
     // forged forwarding header from an untrusted client does not change identity
-    let r = client()
-        .get(p.url("/"))
-        .header("host", "deny.test")
-        .header("x-forwarded-for", "10.1.1.1")
-        .send()
-        .await
-        .unwrap();
+    let r = client().get(p.url("/")).header("host", "deny.test").header("x-forwarded-for", "10.1.1.1").send().await.unwrap();
     assert_eq!(r.status(), 403);
     let mut codes = vec![];
     for _ in 0..5 {

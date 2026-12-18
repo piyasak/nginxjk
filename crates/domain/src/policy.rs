@@ -77,9 +77,6 @@ mod tests {
         assert_eq!(evaluate_cidr(c, &[], &[]), CidrDecision::Allow);
         assert_eq!(evaluate_cidr(c, &nets(&["10.0.0.0/8"]), &[]), CidrDecision::Allow);
         assert_eq!(evaluate_cidr(c, &nets(&["192.168.0.0/16"]), &[]), CidrDecision::Deny);
-        assert_eq!(
-            evaluate_cidr(c, &nets(&["10.0.0.0/8"]), &nets(&["10.1.0.0/16"])),
-            CidrDecision::Deny
-        );
+        assert_eq!(evaluate_cidr(c, &nets(&["10.0.0.0/8"]), &nets(&["10.1.0.0/16"])), CidrDecision::Deny);
     }
 }

@@ -170,11 +170,7 @@ pub struct ValidationIssue {
 }
 
 fn issue(code: &str, message: String, route_id: Option<Uuid>) -> ValidationIssue {
-    ValidationIssue {
-        code: code.into(),
-        message,
-        route_id,
-    }
+    ValidationIssue { code: code.into(), message, route_id }
 }
 
 /// Validated, indexed snapshot ready for lookups.
@@ -200,9 +196,7 @@ pub fn compile(snapshot: &GatewaySnapshot) -> Result<CompiledSnapshot, Vec<Valid
         }
         match snapshot.pools.iter().find(|p| p.id == r.pool_id) {
             None => issues.push(issue("unknown_pool", format!("route {} references a missing pool", r.host), Some(r.id))),
-            Some(p) if p.targets.is_empty() => {
-                issues.push(issue("empty_pool", format!("pool '{}' has no targets", p.name), Some(r.id)))
-            }
+            Some(p) if p.targets.is_empty() => issues.push(issue("empty_pool", format!("pool '{}' has no targets", p.name), Some(r.id))),
             Some(_) => {}
         }
         if let Some(pid) = r.policy_id {
@@ -219,11 +213,9 @@ pub fn compile(snapshot: &GatewaySnapshot) -> Result<CompiledSnapshot, Vec<Valid
                     }
                 }
             },
-            None if r.force_https => issues.push(issue(
-                "https_without_certificate",
-                format!("route {} forces HTTPS but has no certificate", r.host),
-                Some(r.id),
-            )),
+            None if r.force_https => {
+                issues.push(issue("https_without_certificate", format!("route {} forces HTTPS but has no certificate", r.host), Some(r.id)))
+            }
             None => {}
         }
     }
@@ -248,13 +240,7 @@ pub fn compile(snapshot: &GatewaySnapshot) -> Result<CompiledSnapshot, Vec<Valid
             issues.push(issue("invalid_rate_limit", format!("policy '{}' needs both rate and burst", p.name), None));
         }
     }
-    let index = match RouteIndex::build(
-        snapshot
-            .routes
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (r.host.as_str(), r.prefix.as_str(), i)),
-    ) {
+    let index = match RouteIndex::build(snapshot.routes.iter().enumerate().map(|(i, r)| (r.host.as_str(), r.prefix.as_str(), i))) {
         Ok(i) => Some(i),
         Err(d) => {
             issues.push(issue(
@@ -268,10 +254,7 @@ pub fn compile(snapshot: &GatewaySnapshot) -> Result<CompiledSnapshot, Vec<Valid
     if !issues.is_empty() {
         return Err(issues);
     }
-    Ok(CompiledSnapshot {
-        snapshot: snapshot.clone(),
-        index: index.expect("index built when no issues"),
-    })
+    Ok(CompiledSnapshot { snapshot: snapshot.clone(), index: index.expect("index built when no issues") })
 }
 
 /// Split `host:port`; returns None if malformed.
@@ -395,20 +378,11 @@ pub fn simulate(compiled: &CompiledSnapshot, req: &SimulationRequest) -> Simulat
             }
         }
     }
-    let pool = compiled
-        .snapshot
-        .pools
-        .iter()
-        .find(|p| p.id == route.pool_id)
-        .expect("compiled snapshot references existing pool");
+    let pool = compiled.snapshot.pools.iter().find(|p| p.id == route.pool_id).expect("compiled snapshot references existing pool");
     res.pool_id = Some(pool.id);
     res.pool_name = Some(pool.name.clone());
     res.candidate_targets = pool.targets.iter().map(|t| t.address.clone()).collect();
-    let mut target = if route.strip_prefix {
-        strip_prefix(&route.prefix, &path)
-    } else {
-        path.clone()
-    };
+    let mut target = if route.strip_prefix { strip_prefix(&route.prefix, &path) } else { path.clone() };
     if let Some(q) = query {
         target.push('?');
         target.push_str(&q);

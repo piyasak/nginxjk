@@ -225,10 +225,7 @@ mod tests {
         let c = change(Environment::Production, ChangeKind::Publish);
         let a = approval(&c, 2, approval_expiry(now));
         assert!(check_execute(&c, std::slice::from_ref(&a), now + Duration::minutes(14), 4).is_ok());
-        assert_eq!(
-            check_execute(&c, &[a], now + Duration::minutes(15), 4),
-            Err(ApprovalError::Expired)
-        );
+        assert_eq!(check_execute(&c, &[a], now + Duration::minutes(15), 4), Err(ApprovalError::Expired));
     }
 
     #[test]

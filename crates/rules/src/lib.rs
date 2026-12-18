@@ -151,28 +151,14 @@ pub enum Check {
     Single(Detection),
     /// Count events of `kind` whose `attributes[attr]` equals `value` with observed_at in
     /// `[at - window, at]`; detection when the count reaches `threshold`.
-    Count {
-        detection: Detection,
-        kind: &'static str,
-        attr: &'static str,
-        value: String,
-        window_secs: i64,
-        threshold: i64,
-    },
+    Count { detection: Detection, kind: &'static str, attr: &'static str, value: String, window_secs: i64, threshold: i64 },
     /// Sum `requests` and `errors_5xx` of `proxy.summary` events for the route within
     /// the window, then call [`web_breached`].
-    WebErrors {
-        detection: Detection,
-        route_id: Uuid,
-        window_secs: i64,
-    },
+    WebErrors { detection: Detection, route_id: Uuid, window_secs: i64 },
 }
 
 pub fn group_key(cluster: Option<Uuid>, rule: &str, entity: &str) -> String {
-    format!(
-        "{}|{rule}|{entity}",
-        cluster.map(|c| c.to_string()).unwrap_or_else(|| "-".into())
-    )
+    format!("{}|{rule}|{entity}", cluster.map(|c| c.to_string()).unwrap_or_else(|| "-".into()))
 }
 
 fn det(rule: &str, cluster: Option<Uuid>, entity: String, title: String, cfg: &RuleConfig) -> Detection {

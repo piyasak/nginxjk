@@ -13,16 +13,11 @@ use uuid::Uuid;
 
 pub fn hash_password(pw: &str) -> anyhow::Result<String> {
     let salt = SaltString::generate(&mut rand::rngs::OsRng);
-    Ok(Argon2::default()
-        .hash_password(pw.as_bytes(), &salt)
-        .map_err(|e| anyhow::anyhow!("hash failed: {e}"))?
-        .to_string())
+    Ok(Argon2::default().hash_password(pw.as_bytes(), &salt).map_err(|e| anyhow::anyhow!("hash failed: {e}"))?.to_string())
 }
 
 pub fn verify_password(pw: &str, hash: &str) -> bool {
-    PasswordHash::new(hash)
-        .map(|h| Argon2::default().verify_password(pw.as_bytes(), &h).is_ok())
-        .unwrap_or(false)
+    PasswordHash::new(hash).map(|h| Argon2::default().verify_password(pw.as_bytes(), &h).is_ok()).unwrap_or(false)
 }
 
 /// A dummy hash so login timing does not reveal whether a user exists.
@@ -64,11 +59,7 @@ pub struct DbSecretStore {
 impl DbSecretStore {
     pub fn new(pool: PgPool, key: [u8; 32]) -> Self {
         let key_id = hex::encode(&Sha256::digest(key)[..8]);
-        Self {
-            pool,
-            cipher: Aes256Gcm::new_from_slice(&key).expect("32-byte key"),
-            key_id,
-        }
+        Self { pool, cipher: Aes256Gcm::new_from_slice(&key).expect("32-byte key"), key_id }
     }
 
     pub fn load_key(path: &std::path::Path) -> anyhow::Result<[u8; 32]> {
@@ -83,10 +74,7 @@ impl SecretStore for DbSecretStore {
     async fn put(&self, kind: &str, plaintext: &[u8]) -> anyhow::Result<Uuid> {
         let mut nonce = [0u8; 12];
         rand::rngs::OsRng.fill_bytes(&mut nonce);
-        let ct = self
-            .cipher
-            .encrypt(Nonce::from_slice(&nonce), plaintext)
-            .map_err(|_| anyhow::anyhow!("encryption failed"))?;
+        let ct = self.cipher.encrypt(Nonce::from_slice(&nonce), plaintext).map_err(|_| anyhow::anyhow!("encryption failed"))?;
         let id = Uuid::new_v4();
         sqlx::query("INSERT INTO secrets (id, kind, key_id, nonce, ciphertext) VALUES ($1,$2,$3,$4,$5)")
             .bind(id)
@@ -101,14 +89,9 @@ impl SecretStore for DbSecretStore {
 
     async fn get(&self, id: Uuid) -> anyhow::Result<Vec<u8>> {
         let (key_id, nonce, ct): (String, Vec<u8>, Vec<u8>) =
-            sqlx::query_as("SELECT key_id, nonce, ciphertext FROM secrets WHERE id = $1")
-                .bind(id)
-                .fetch_one(&self.pool)
-                .await?;
+            sqlx::query_as("SELECT key_id, nonce, ciphertext FROM secrets WHERE id = $1").bind(id).fetch_one(&self.pool).await?;
         anyhow::ensure!(key_id == self.key_id, "secret encrypted with a different master key");
-        self.cipher
-            .decrypt(Nonce::from_slice(&nonce), ct.as_ref())
-            .map_err(|_| anyhow::anyhow!("decryption failed"))
+        self.cipher.decrypt(Nonce::from_slice(&nonce), ct.as_ref()).map_err(|_| anyhow::anyhow!("decryption failed"))
     }
 }
 

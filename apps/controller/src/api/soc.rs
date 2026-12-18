@@ -111,7 +111,8 @@ pub async fn search_events(State(state): State<AppState>, p: Principal, Query(q)
     let scope = require_events(&state, &p).await?;
     if let (Some(s), Some(c)) = (&scope, q.cluster_id) {
         if !s.contains(&c) {
-            authorize(&state, &p, Permission::ReadEvents, ResourceScope::cluster(c), "events.search", "cluster", Some(c.to_string())).await?;
+            authorize(&state, &p, Permission::ReadEvents, ResourceScope::cluster(c), "events.search", "cluster", Some(c.to_string()))
+                .await?;
         }
     }
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
@@ -218,7 +219,8 @@ pub struct Alert {
     pub detection_latency_secs: Option<f64>,
 }
 
-const ALERT_COLUMNS: &str = "id, rule_id, rule_version, cluster_id, service_id, route_id, entity, group_key, severity, title, status, first_seen, last_seen,
+const ALERT_COLUMNS: &str =
+    "id, rule_id, rule_version, cluster_id, service_id, route_id, entity, group_key, severity, title, status, first_seen, last_seen,
     earliest_event_at, detected_at, count, simulated, notifications_suppressed, version,
     EXTRACT(EPOCH FROM (detected_at - earliest_event_at))::float8 AS detection_latency_secs";
 
@@ -280,12 +282,9 @@ pub async fn get_alert(State(state): State<AppState>, p: Principal, Path(id): Pa
     .bind(id)
     .fetch_all(&state.db)
     .await?;
-    let incidents: Vec<(Uuid,)> = sqlx::query_as("SELECT incident_id FROM incident_alerts WHERE alert_id = $1").bind(id).fetch_all(&state.db).await?;
-    Ok(Json(AlertDetail {
-        alert,
-        evidence,
-        incidents: incidents.into_iter().map(|r| r.0).collect(),
-    }))
+    let incidents: Vec<(Uuid,)> =
+        sqlx::query_as("SELECT incident_id FROM incident_alerts WHERE alert_id = $1").bind(id).fetch_all(&state.db).await?;
+    Ok(Json(AlertDetail { alert, evidence, incidents: incidents.into_iter().map(|r| r.0).collect() }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -296,7 +295,12 @@ pub struct UpdateAlert {
 }
 
 #[utoipa::path(patch, path = "/api/v1/alerts/{id}", tag = "soc", request_body = UpdateAlert, params(("id" = Uuid, Path)), responses((status = 200, body = Alert)))]
-pub async fn update_alert(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<UpdateAlert>) -> ApiResult<Json<Alert>> {
+pub async fn update_alert(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateAlert>,
+) -> ApiResult<Json<Alert>> {
     let a = load_alert(&state, &p, id).await?;
     let scope = a.cluster_id.map(ResourceScope::cluster).unwrap_or_else(ResourceScope::global);
     authorize(&state, &p, Permission::ManageIncidents, scope, "alerts.update", "alert", Some(id.to_string())).await?;
@@ -340,7 +344,8 @@ pub struct Rule {
 #[utoipa::path(get, path = "/api/v1/rules", tag = "soc", responses((status = 200, body = Vec<Rule>)))]
 pub async fn list_rules(State(state): State<AppState>, p: Principal) -> ApiResult<Json<Vec<Rule>>> {
     require_events(&state, &p).await?;
-    let counts: Vec<(String, i64)> = sqlx::query_as("SELECT rule_id, COUNT(*) FROM alerts WHERE status <> 'closed' GROUP BY rule_id").fetch_all(&state.db).await?;
+    let counts: Vec<(String, i64)> =
+        sqlx::query_as("SELECT rule_id, COUNT(*) FROM alerts WHERE status <> 'closed' GROUP BY rule_id").fetch_all(&state.db).await?;
     Ok(Json(
         rustgate_rules::catalog(&state.rules)
             .into_iter()
@@ -379,7 +384,8 @@ pub struct Incident {
     pub alert_count: i64,
 }
 
-const INCIDENT_SELECT: &str = "SELECT i.id, i.title, i.severity, i.state, i.owner, u.username AS owner_name, i.resolution, i.outcome, i.cluster_id,
+const INCIDENT_SELECT: &str =
+    "SELECT i.id, i.title, i.severity, i.state, i.owner, u.username AS owner_name, i.resolution, i.outcome, i.cluster_id,
     i.created_by, i.created_at, i.resolved_at, i.closed_at, i.version,
     (SELECT COUNT(*) FROM incident_alerts ia WHERE ia.incident_id = i.id) AS alert_count
     FROM incidents i LEFT JOIN users u ON u.id = i.owner";
@@ -398,13 +404,16 @@ pub async fn list_incidents(State(state): State<AppState>, p: Principal, Query(q
     if !require_incidents_view(&p) {
         authorize_global(&state, &p, Permission::ViewIncidents, "incidents.list", "incident").await?;
     }
-    let rows: Vec<Incident> = sqlx::query_as(&format!("{INCIDENT_SELECT} WHERE ($1::text IS NULL OR i.state = $1) ORDER BY i.created_at DESC LIMIT 500"))
-        .bind(&q.state)
-        .fetch_all(&state.db)
-        .await?;
+    let rows: Vec<Incident> =
+        sqlx::query_as(&format!("{INCIDENT_SELECT} WHERE ($1::text IS NULL OR i.state = $1) ORDER BY i.created_at DESC LIMIT 500"))
+            .bind(&q.state)
+            .fetch_all(&state.db)
+            .await?;
     Ok(Json(
         rows.into_iter()
-            .filter(|i| p.allowed(Permission::ViewIncidents, &i.cluster_id.map(ResourceScope::cluster).unwrap_or_else(ResourceScope::global)))
+            .filter(|i| {
+                p.allowed(Permission::ViewIncidents, &i.cluster_id.map(ResourceScope::cluster).unwrap_or_else(ResourceScope::global))
+            })
             .collect(),
     ))
 }
@@ -428,7 +437,8 @@ pub async fn create_incident(State(state): State<AppState>, p: Principal, Json(r
         return Err(ApiError::invalid("severity", "info, low, medium, high or critical"));
     }
     // Cluster scope comes from linked alerts; mixed clusters need a global grant.
-    let clusters: Vec<(Option<Uuid>,)> = sqlx::query_as("SELECT DISTINCT cluster_id FROM alerts WHERE id = ANY($1)").bind(&req.alert_ids).fetch_all(&state.db).await?;
+    let clusters: Vec<(Option<Uuid>,)> =
+        sqlx::query_as("SELECT DISTINCT cluster_id FROM alerts WHERE id = ANY($1)").bind(&req.alert_ids).fetch_all(&state.db).await?;
     let cluster = if clusters.len() == 1 { clusters[0].0 } else { None };
     let scope = cluster.map(ResourceScope::cluster).unwrap_or_else(ResourceScope::global);
     authorize(&state, &p, Permission::ManageIncidents, scope, "incidents.create", "incident", None).await?;
@@ -444,7 +454,11 @@ pub async fn create_incident(State(state): State<AppState>, p: Principal, Json(r
         .execute(&mut *tx)
         .await?;
     for a in &req.alert_ids {
-        sqlx::query("INSERT INTO incident_alerts (incident_id, alert_id) VALUES ($1,$2) ON CONFLICT DO NOTHING").bind(id).bind(a).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO incident_alerts (incident_id, alert_id) VALUES ($1,$2) ON CONFLICT DO NOTHING")
+            .bind(id)
+            .bind(a)
+            .execute(&mut *tx)
+            .await?;
     }
     sqlx::query("INSERT INTO incident_history (incident_id, actor, kind, to_state, details) VALUES ($1,$2,'created','new',$3)")
         .bind(id)
@@ -513,7 +527,8 @@ fn incident_scope(i: &Incident) -> ResourceScope {
 #[utoipa::path(get, path = "/api/v1/incidents/{id}", tag = "soc", params(("id" = Uuid, Path)), responses((status = 200, body = IncidentDetail)))]
 pub async fn get_incident(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Json<IncidentDetail>> {
     let d = incident_detail(&state, id).await?;
-    authorize(&state, &p, Permission::ViewIncidents, incident_scope(&d.incident), "incidents.get", "incident", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ViewIncidents, incident_scope(&d.incident), "incidents.get", "incident", Some(id.to_string()))
+        .await?;
     Ok(Json(d))
 }
 
@@ -538,7 +553,8 @@ pub async fn transition_incident(
     Json(req): Json<TransitionIncident>,
 ) -> ApiResult<Json<IncidentDetail>> {
     let i = load_incident(&state, id).await?;
-    authorize(&state, &p, Permission::ManageIncidents, incident_scope(&i), "incidents.transition", "incident", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ManageIncidents, incident_scope(&i), "incidents.transition", "incident", Some(id.to_string()))
+        .await?;
     let from = IncidentState::parse(&i.state).ok_or_else(ApiError::internal)?;
     let to = IncidentState::parse(&req.to).ok_or_else(|| ApiError::invalid("to", "unknown state"))?;
     if let Err(e) = check_transition(from, to, req.reason.as_deref()) {
@@ -568,17 +584,23 @@ pub async fn transition_incident(
     if res.rows_affected() == 0 {
         return Err(ApiError::stale());
     }
-    let kind = if matches!(from, IncidentState::Closed | IncidentState::Resolved) && to == IncidentState::Investigating { "reopened" } else { "transition" };
-    sqlx::query("INSERT INTO incident_history (incident_id, actor, kind, from_state, to_state, note, details) VALUES ($1,$2,$3,$4,$5,$6,$7)")
-        .bind(id)
-        .bind(p.user_id)
-        .bind(kind)
-        .bind(from.as_str())
-        .bind(to.as_str())
-        .bind(&reason)
-        .bind(json!({"outcome": req.outcome, "owner": req.owner}))
-        .execute(&mut *tx)
-        .await?;
+    let kind = if matches!(from, IncidentState::Closed | IncidentState::Resolved) && to == IncidentState::Investigating {
+        "reopened"
+    } else {
+        "transition"
+    };
+    sqlx::query(
+        "INSERT INTO incident_history (incident_id, actor, kind, from_state, to_state, note, details) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    )
+    .bind(id)
+    .bind(p.user_id)
+    .bind(kind)
+    .bind(from.as_str())
+    .bind(to.as_str())
+    .bind(&reason)
+    .bind(json!({"outcome": req.outcome, "owner": req.owner}))
+    .execute(&mut *tx)
+    .await?;
     Audit::new("incidents.transition", "incident", "succeeded")
         .actor(p.user_id, &p.username)
         .resource(id)
@@ -596,7 +618,12 @@ pub struct IncidentNote {
 }
 
 #[utoipa::path(post, path = "/api/v1/incidents/{id}/notes", tag = "soc", request_body = IncidentNote, params(("id" = Uuid, Path)), responses((status = 200, body = IncidentDetail)))]
-pub async fn add_incident_note(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<IncidentNote>) -> ApiResult<Json<IncidentDetail>> {
+pub async fn add_incident_note(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<IncidentNote>,
+) -> ApiResult<Json<IncidentDetail>> {
     let i = load_incident(&state, id).await?;
     authorize(&state, &p, Permission::ManageIncidents, incident_scope(&i), "incidents.note", "incident", Some(id.to_string())).await?;
     let note = req.note.trim();
@@ -619,15 +646,25 @@ pub struct LinkAlert {
 }
 
 #[utoipa::path(post, path = "/api/v1/incidents/{id}/alerts", tag = "soc", request_body = LinkAlert, params(("id" = Uuid, Path)), responses((status = 200, body = IncidentDetail)))]
-pub async fn link_incident_alert(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<LinkAlert>) -> ApiResult<Json<IncidentDetail>> {
+pub async fn link_incident_alert(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<LinkAlert>,
+) -> ApiResult<Json<IncidentDetail>> {
     let i = load_incident(&state, id).await?;
-    authorize(&state, &p, Permission::ManageIncidents, incident_scope(&i), "incidents.link_alert", "incident", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ManageIncidents, incident_scope(&i), "incidents.link_alert", "incident", Some(id.to_string()))
+        .await?;
     let a = load_alert(&state, &p, req.alert_id).await?;
     if i.cluster_id.is_some() && a.cluster_id != i.cluster_id {
         return Err(ApiError::conflict("scope_mismatch", "Alert belongs to a different cluster than the incident"));
     }
     let mut tx = state.db.begin().await?;
-    sqlx::query("INSERT INTO incident_alerts (incident_id, alert_id) VALUES ($1,$2) ON CONFLICT DO NOTHING").bind(id).bind(req.alert_id).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO incident_alerts (incident_id, alert_id) VALUES ($1,$2) ON CONFLICT DO NOTHING")
+        .bind(id)
+        .bind(req.alert_id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("INSERT INTO incident_history (incident_id, actor, kind, details) VALUES ($1,$2,'alert_linked',$3)")
         .bind(id)
         .bind(p.user_id)
@@ -655,7 +692,9 @@ pub struct Webhook {
 pub async fn list_webhooks(State(state): State<AppState>, p: Principal) -> ApiResult<Json<Vec<Webhook>>> {
     authorize_global(&state, &p, Permission::ManageSystem, "webhooks.list", "webhook").await?;
     Ok(Json(
-        sqlx::query_as("SELECT id, name, url, min_severity, enabled, created_at, version FROM webhooks ORDER BY name").fetch_all(&state.db).await?,
+        sqlx::query_as("SELECT id, name, url, min_severity, enabled, created_at, version FROM webhooks ORDER BY name")
+            .fetch_all(&state.db)
+            .await?,
     ))
 }
 
@@ -706,7 +745,10 @@ pub async fn create_webhook(State(state): State<AppState>, p: Principal, Json(re
         .write(&mut *tx)
         .await?;
     tx.commit().await?;
-    let webhook = sqlx::query_as("SELECT id, name, url, min_severity, enabled, created_at, version FROM webhooks WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let webhook = sqlx::query_as("SELECT id, name, url, min_severity, enabled, created_at, version FROM webhooks WHERE id = $1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
     Ok(created(WebhookCreated { webhook, signing_secret: secret }))
 }
 
@@ -717,7 +759,12 @@ pub struct UpdateWebhook {
 }
 
 #[utoipa::path(patch, path = "/api/v1/webhooks/{id}", tag = "soc", request_body = UpdateWebhook, params(("id" = Uuid, Path)), responses((status = 200, body = Webhook)))]
-pub async fn update_webhook(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<UpdateWebhook>) -> ApiResult<Json<Webhook>> {
+pub async fn update_webhook(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateWebhook>,
+) -> ApiResult<Json<Webhook>> {
     authorize_global(&state, &p, Permission::ManageSystem, "webhooks.update", "webhook").await?;
     if let Some(s) = &req.min_severity {
         if !rustgate_contracts::events::SEVERITIES.contains(&s.as_str()) {

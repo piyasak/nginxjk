@@ -26,10 +26,7 @@ use crate::services::compile::{load_gateway, settings_of};
 use crate::state::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(list_pools, create_pool))
-        .routes(routes!(get_pool, patch_pool))
-        .routes(routes!(probe_pool))
+    OpenApiRouter::new().routes(routes!(list_pools, create_pool)).routes(routes!(get_pool, patch_pool)).routes(routes!(probe_pool))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow, Clone)]
@@ -206,7 +203,8 @@ pub async fn create_pool(State(state): State<AppState>, p: Principal, Json(req):
 #[utoipa::path(get, path = "/api/v1/pools/{id}", tag = "pools", params(("id" = Uuid, Path)), responses((status = 200, body = Pool)))]
 pub async fn get_pool(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let pool = load_pool(&state, id).await?;
-    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(pool.gateway_id), "pools.get", "pool", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(pool.gateway_id), "pools.get", "pool", Some(id.to_string()))
+        .await?;
     Ok(with_etag(pool.version, pool))
 }
 
@@ -225,9 +223,16 @@ pub struct PatchPool {
 }
 
 #[utoipa::path(patch, path = "/api/v1/pools/{id}", tag = "pools", request_body = PatchPool, params(("id" = Uuid, Path)), responses((status = 200, body = Pool)))]
-pub async fn patch_pool(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, headers: HeaderMap, Json(req): Json<PatchPool>) -> ApiResult<Response> {
+pub async fn patch_pool(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(req): Json<PatchPool>,
+) -> ApiResult<Response> {
     let cur = load_pool(&state, id).await?;
-    authorize(&state, &p, Permission::SaveRouteDraft, ResourceScope::gateway(cur.gateway_id), "pools.update", "pool", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::SaveRouteDraft, ResourceScope::gateway(cur.gateway_id), "pools.update", "pool", Some(id.to_string()))
+        .await?;
     let expected = if_match(&headers)?;
     let name = req.name.clone().unwrap_or(cur.name.clone());
     let targets: Vec<String> = match &req.targets {
@@ -239,10 +244,8 @@ pub async fn patch_pool(State(state): State<AppState>, p: Principal, Path(id): P
     let max_body = req.max_body_bytes.unwrap_or(cur.max_body_bytes);
     validate_pool(&name, &cur.kind, &targets, &health, &timeouts, max_body)?;
     if req.archived == Some(true) {
-        let (in_use,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM routes WHERE pool_id = $1 AND archived_at IS NULL")
-            .bind(id)
-            .fetch_one(&state.db)
-            .await?;
+        let (in_use,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM routes WHERE pool_id = $1 AND archived_at IS NULL").bind(id).fetch_one(&state.db).await?;
         if in_use > 0 {
             return Err(ApiError::conflict("pool_in_use", "Archive or repoint routes using this pool first"));
         }
@@ -306,7 +309,8 @@ pub struct ProbeResult {
 #[utoipa::path(post, path = "/api/v1/pools/{id}/probe", tag = "pools", params(("id" = Uuid, Path)), responses((status = 200, body = ProbeResult)))]
 pub async fn probe_pool(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Json<ProbeResult>> {
     let pool = load_pool(&state, id).await?;
-    authorize(&state, &p, Permission::ProbePool, ResourceScope::gateway(pool.gateway_id), "pools.probe", "pool", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ProbePool, ResourceScope::gateway(pool.gateway_id), "pools.probe", "pool", Some(id.to_string()))
+        .await?;
     let gw = load_gateway(&state.db, pool.gateway_id).await?.ok_or_else(|| ApiError::not_found("gateway"))?;
     let settings = settings_of(&gw);
     let health: HealthSpec = serde_json::from_value(pool.health.clone()).unwrap_or_default();
@@ -374,9 +378,5 @@ pub async fn probe_pool(State(state): State<AppState>, p: Principal, Path(id): P
         out.push(res);
     }
     Audit::new("pools.probe", "pool", "succeeded").actor(p.user_id, &p.username).resource(id).write(&state.db).await?;
-    Ok(Json(ProbeResult {
-        pool_id: id,
-        verification: "verified".into(),
-        targets: out,
-    }))
+    Ok(Json(ProbeResult { pool_id: id, verification: "verified".into(), targets: out }))
 }

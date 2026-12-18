@@ -42,18 +42,12 @@ pub async fn ingest(state: &AppState, events: Vec<EventEnvelope>, ctx: IngestCon
         if ctx.demo {
             e.simulated = true;
         } else if e.simulated {
-            result.rejected.push(RejectedEvent {
-                index,
-                reason: "simulated events are rejected on real ingestion endpoints".into(),
-            });
+            result.rejected.push(RejectedEvent { index, reason: "simulated events are rejected on real ingestion endpoints".into() });
             continue;
         }
         if let Some(forced) = ctx.forced_cluster {
             if e.cluster_id.is_some() && e.cluster_id != Some(forced) {
-                result.rejected.push(RejectedEvent {
-                    index,
-                    reason: "cluster outside the collector's scope".into(),
-                });
+                result.rejected.push(RejectedEvent { index, reason: "cluster outside the collector's scope".into() });
                 continue;
             }
             e.cluster_id = Some(forced);
@@ -65,10 +59,7 @@ pub async fn ingest(state: &AppState, events: Vec<EventEnvelope>, ctx: IngestCon
                     .fetch_optional(&state.db)
                     .await?;
                 if ok.is_none() {
-                    result.rejected.push(RejectedEvent {
-                        index,
-                        reason: "service outside the collector's scope".into(),
-                    });
+                    result.rejected.push(RejectedEvent { index, reason: "service outside the collector's scope".into() });
                     continue;
                 }
             }
@@ -76,11 +67,12 @@ pub async fn ingest(state: &AppState, events: Vec<EventEnvelope>, ctx: IngestCon
         // Resolve the Swarm service label (untrusted text) to a known service of the cluster.
         if e.service_id.is_none() {
             if let (Some(cluster), Some(name)) = (e.cluster_id, e.attributes.get("swarm_service").and_then(Value::as_str)) {
-                let found: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM services WHERE cluster_id = $1 AND name = $2 AND removed_at IS NULL")
-                    .bind(cluster)
-                    .bind(name)
-                    .fetch_optional(&state.db)
-                    .await?;
+                let found: Option<(Uuid,)> =
+                    sqlx::query_as("SELECT id FROM services WHERE cluster_id = $1 AND name = $2 AND removed_at IS NULL")
+                        .bind(cluster)
+                        .bind(name)
+                        .fetch_optional(&state.db)
+                        .await?;
                 e.service_id = found.map(|f| f.0);
             }
         }
@@ -183,14 +175,7 @@ async fn store_and_evaluate(state: &AppState, e: EventEnvelope, ctx: &IngestCont
                 apply_detection(state, &d, &facts, vec![me.clone()], e.simulated).await?;
                 touched += 1;
             }
-            Check::Count {
-                detection,
-                kind,
-                attr,
-                value,
-                window_secs,
-                threshold,
-            } => {
+            Check::Count { detection, kind, attr, value, window_secs, threshold } => {
                 if late {
                     continue;
                 }
@@ -213,11 +198,7 @@ async fn store_and_evaluate(state: &AppState, e: EventEnvelope, ctx: &IngestCont
                     touched += 1;
                 }
             }
-            Check::WebErrors {
-                detection,
-                route_id,
-                window_secs,
-            } => {
+            Check::WebErrors { detection, route_id, window_secs } => {
                 if late {
                     continue;
                 }
@@ -243,7 +224,13 @@ async fn store_and_evaluate(state: &AppState, e: EventEnvelope, ctx: &IngestCont
 
 /// Group evidence into an alert keyed by cluster + rule + entity for 15 minutes from first
 /// detection. Evidence links are unique so replays never double count.
-async fn apply_detection(state: &AppState, d: &Detection, facts: &EventFacts<'_>, evidence: Vec<Evidence>, simulated: bool) -> ApiResult<()> {
+async fn apply_detection(
+    state: &AppState,
+    d: &Detection,
+    facts: &EventFacts<'_>,
+    evidence: Vec<Evidence>,
+    simulated: bool,
+) -> ApiResult<()> {
     let now = state.clock.now();
     let mut tx = state.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(&d.group_key).execute(&mut *tx).await?;
@@ -329,9 +316,7 @@ async fn enqueue_notifications(
     simulated: bool,
     now: DateTime<Utc>,
 ) -> sqlx::Result<()> {
-    let hooks: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, min_severity FROM webhooks WHERE enabled")
-        .fetch_all(&mut **tx)
-        .await?;
+    let hooks: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, min_severity FROM webhooks WHERE enabled").fetch_all(&mut **tx).await?;
     for (hook, min) in hooks {
         if severity_rank(d.severity) < severity_rank(&min) {
             continue;
@@ -374,10 +359,7 @@ pub async fn emit(state: &AppState, e: EventEnvelope) {
 
 /// Emit an internal event derived from simulated (demo) input, labelled as simulated.
 pub async fn emit_labelled(state: &AppState, e: EventEnvelope, simulated: bool) {
-    let ctx = IngestContext {
-        demo: simulated,
-        ..Default::default()
-    };
+    let ctx = IngestContext { demo: simulated, ..Default::default() };
     if let Err(err) = ingest(state, vec![e], ctx).await {
         tracing::error!(error = ?err, "failed to ingest internal event");
     }

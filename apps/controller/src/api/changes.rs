@@ -7,7 +7,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use rustgate_contracts::snapshot::GatewaySnapshot;
 use rustgate_domain::approval::{
-    approval_expiry, change_digest, check_approve, check_execute, requires_approval, ApprovalError, ApprovalFacts, ChangeFacts, ChangeKind, Environment,
+    approval_expiry, change_digest, check_approve, check_execute, requires_approval, ApprovalError, ApprovalFacts, ChangeFacts, ChangeKind,
+    Environment,
 };
 use rustgate_domain::roles::{Permission, ResourceScope};
 use rustgate_domain::swarm::{validate_scale, ServiceMode};
@@ -110,11 +111,7 @@ async fn load_change(state: &AppState, id: Uuid) -> ApiResult<Change> {
 }
 
 fn scope_of(c: &Change) -> ResourceScope {
-    ResourceScope {
-        cluster_id: c.cluster_id,
-        gateway_id: c.gateway_id,
-        service_id: c.service_id,
-    }
+    ResourceScope { cluster_id: c.cluster_id, gateway_id: c.gateway_id, service_id: c.service_id }
 }
 
 fn kind_permission(kind: ChangeKind) -> Permission {
@@ -198,7 +195,10 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
                 return Err(ApiError::conflict("revision_not_valid", format!("Revision {number} is {status} and cannot be published")));
             }
             if base != gw.active_revision {
-                return Err(ApiError::conflict("revision_outdated", format!("Revision {number} was built on {base}; revision {} is active", gw.active_revision)));
+                return Err(ApiError::conflict(
+                    "revision_outdated",
+                    format!("Revision {number} was built on {base}; revision {} is active", gw.active_revision),
+                ));
             }
             Ok(Prepared {
                 kind,
@@ -224,7 +224,16 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
             if published_at.is_none() {
                 return Err(ApiError::conflict("never_published", "Only previously published revisions can be restored"));
             }
-            authorize(state, p, Permission::ProposePublish, ResourceScope::gateway(gw_id), "changes.propose.rollback", "gateway", Some(gw_id.to_string())).await?;
+            authorize(
+                state,
+                p,
+                Permission::ProposePublish,
+                ResourceScope::gateway(gw_id),
+                "changes.propose.rollback",
+                "gateway",
+                Some(gw_id.to_string()),
+            )
+            .await?;
             let mut tx = state.db.begin().await?;
             let (gw, number) = next_number(&mut tx, gw_id).await?;
             if tnum == gw.active_revision {
@@ -258,8 +267,12 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
             let rev_id = insert_revision(&mut tx, &gw, &snapshot, &issues, "rollback", Some(target), p.user_id).await?;
             tx.commit().await?;
             if !issues.is_empty() {
-                return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "rollback_invalid", "The restored revision no longer validates")
-                    .with_details(json!({"issues": issues, "revision_id": rev_id})));
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "rollback_invalid",
+                    "The restored revision no longer validates",
+                )
+                .with_details(json!({"issues": issues, "revision_id": rev_id})));
             }
             Ok(Prepared {
                 kind,
@@ -278,15 +291,25 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
             let sid = req.service_id.ok_or_else(|| ApiError::invalid("service_id", "required"))?;
             let replicas = req.replicas.ok_or_else(|| ApiError::invalid("replicas", "required"))?;
             let expected = req.expected_version.ok_or_else(|| ApiError::invalid("expected_version", "required"))?;
-            let (cluster_id, name, mode, version, current, env, max): (Uuid, String, String, i64, Option<i64>, String, i32) = sqlx::query_as(
-                "SELECT s.cluster_id, s.name, s.mode, s.spec_version, s.replicas, c.environment, c.max_replicas FROM services s
+            let (cluster_id, name, mode, version, current, env, max): (Uuid, String, String, i64, Option<i64>, String, i32) =
+                sqlx::query_as(
+                    "SELECT s.cluster_id, s.name, s.mode, s.spec_version, s.replicas, c.environment, c.max_replicas FROM services s
                  JOIN clusters c ON c.id = s.cluster_id WHERE s.id = $1 AND s.removed_at IS NULL",
+                )
+                .bind(sid)
+                .fetch_optional(&state.db)
+                .await?
+                .ok_or_else(|| ApiError::not_found("service"))?;
+            authorize(
+                state,
+                p,
+                Permission::ScaleService,
+                ResourceScope::service(cluster_id, sid),
+                "changes.propose.scale",
+                "service",
+                Some(sid.to_string()),
             )
-            .bind(sid)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or_else(|| ApiError::not_found("service"))?;
-            authorize(state, p, Permission::ScaleService, ResourceScope::service(cluster_id, sid), "changes.propose.scale", "service", Some(sid.to_string())).await?;
+            .await?;
             let m = if mode == "global" { ServiceMode::Global } else { ServiceMode::Replicated };
             validate_scale(m, version, expected, replicas, max as i64).map_err(|e| match e {
                 rustgate_domain::swarm::ScaleError::StaleVersion { .. } => ApiError::conflict("stale_service_version", e.to_string()),
@@ -317,7 +340,16 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
             .fetch_optional(&state.db)
             .await?
             .ok_or_else(|| ApiError::not_found("node"))?;
-            authorize(state, p, Permission::RequestDrain, ResourceScope::cluster(cluster_id), "changes.propose.availability", "node", Some(nid.to_string())).await?;
+            authorize(
+                state,
+                p,
+                Permission::RequestDrain,
+                ResourceScope::cluster(cluster_id),
+                "changes.propose.availability",
+                "node",
+                Some(nid.to_string()),
+            )
+            .await?;
             swarm_guard(state, cluster_id).await?;
             let payload = if kind == ChangeKind::Drain {
                 let preview = crate::api::swarm::drain_preview_for(state, cluster_id, nid)
@@ -340,7 +372,11 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
                 environment: env_of(&env),
                 base_version: version,
                 payload,
-                summary: if kind == ChangeKind::Drain { format!("Drain worker {hostname}") } else { format!("Set {hostname} back to Active") },
+                summary: if kind == ChangeKind::Drain {
+                    format!("Drain worker {hostname}")
+                } else {
+                    format!("Set {hostname} back to Active")
+                },
             })
         }
         ChangeKind::ServiceUpdate | ChangeKind::ServiceRollback => {
@@ -354,9 +390,21 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
             .fetch_optional(&state.db)
             .await?
             .ok_or_else(|| ApiError::not_found("service"))?;
-            authorize(state, p, Permission::UpdateService, ResourceScope::service(cluster_id, sid), "changes.propose.service_update", "service", Some(sid.to_string())).await?;
+            authorize(
+                state,
+                p,
+                Permission::UpdateService,
+                ResourceScope::service(cluster_id, sid),
+                "changes.propose.service_update",
+                "service",
+                Some(sid.to_string()),
+            )
+            .await?;
             if version != expected {
-                return Err(ApiError::conflict("stale_service_version", format!("service version {version} differs from expected {expected}")));
+                return Err(ApiError::conflict(
+                    "stale_service_version",
+                    format!("service version {version} differs from expected {expected}"),
+                ));
             }
             swarm_guard(state, cluster_id).await?;
             let (payload, summary) = if kind == ChangeKind::ServiceUpdate {
@@ -369,7 +417,8 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
                     format!("Roll out {img} to {name} one task at a time"),
                 )
             } else {
-                let prev = previous.ok_or_else(|| ApiError::conflict("no_previous_spec", "Service has no previous spec to roll back to"))?;
+                let prev =
+                    previous.ok_or_else(|| ApiError::conflict("no_previous_spec", "Service has no previous spec to roll back to"))?;
                 (
                     json!({"to_image": prev, "from_image": image, "note": "Service rollback restores the previous service spec; it does not restore application data"}),
                     format!("Roll back {name} to its previous spec ({prev})"),
@@ -390,13 +439,25 @@ async fn prepare(state: &AppState, p: &Principal, req: &ProposeChange) -> ApiRes
         }
         ChangeKind::Activate => {
             let gw = crate::api::routes::gateway_or_default(state, req.gateway_id).await?;
-            authorize(state, p, Permission::ManageSystem, ResourceScope::gateway(gw.id), "changes.propose.activate", "gateway", Some(gw.id.to_string())).await?;
+            authorize(
+                state,
+                p,
+                Permission::ManageSystem,
+                ResourceScope::gateway(gw.id),
+                "changes.propose.activate",
+                "gateway",
+                Some(gw.id.to_string()),
+            )
+            .await?;
             if gw.environment == "production" {
                 return Err(ApiError::conflict("already_production", "Gateway is already in production"));
             }
             let n = eligible_approvers(&state.db).await?;
             if n < 2 {
-                return Err(ApiError::conflict("insufficient_accounts", format!("Production activation requires two eligible accounts; {n} found")));
+                return Err(ApiError::conflict(
+                    "insufficient_accounts",
+                    format!("Production activation requires two eligible accounts; {n} found"),
+                ));
             }
             Ok(Prepared {
                 kind,
@@ -423,7 +484,12 @@ pub fn is_pinned_digest(image: &str) -> bool {
 
 #[utoipa::path(post, path = "/api/v1/changes", tag = "changes", request_body = ProposeChange,
     responses((status = 201, body = Change), (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
-pub async fn propose_change(State(state): State<AppState>, p: Principal, headers: HeaderMap, Json(req): Json<ProposeChange>) -> ApiResult<Response> {
+pub async fn propose_change(
+    State(state): State<AppState>,
+    p: Principal,
+    headers: HeaderMap,
+    Json(req): Json<ProposeChange>,
+) -> ApiResult<Response> {
     let key = idempotency::key_from(&headers)?;
     let req_digest = rustgate_domain::digest::digest_of(&req);
     if let Some(k) = &key {
@@ -436,11 +502,7 @@ pub async fn propose_change(State(state): State<AppState>, p: Principal, headers
         &state,
         &p,
         kind_permission(prep.kind),
-        ResourceScope {
-            cluster_id: prep.cluster_id,
-            gateway_id: prep.gateway_id,
-            service_id: prep.service_id,
-        },
+        ResourceScope { cluster_id: prep.cluster_id, gateway_id: prep.gateway_id, service_id: prep.service_id },
         &format!("changes.propose.{}", prep.kind.as_str()),
         prep.resource_type,
         Some(prep.resource_id.clone()),
@@ -496,16 +558,19 @@ pub struct ChangeQuery {
 
 #[utoipa::path(get, path = "/api/v1/changes", tag = "changes", params(ChangeQuery), responses((status = 200, body = Vec<Change>)))]
 pub async fn list_changes(State(state): State<AppState>, p: Principal, Query(q): Query<ChangeQuery>) -> ApiResult<Json<Vec<Change>>> {
-    let rows: Vec<Change> = sqlx::query_as(&format!("{CHANGE_SELECT} WHERE ($1::text IS NULL OR c.status = $1) ORDER BY c.created_at DESC LIMIT 200"))
-        .bind(&q.status)
-        .fetch_all(&state.db)
-        .await?;
+    let rows: Vec<Change> =
+        sqlx::query_as(&format!("{CHANGE_SELECT} WHERE ($1::text IS NULL OR c.status = $1) ORDER BY c.created_at DESC LIMIT 200"))
+            .bind(&q.status)
+            .fetch_all(&state.db)
+            .await?;
     // only changes the user could at least view in scope
     Ok(Json(
         rows.into_iter()
             .filter(|c| {
                 let s = scope_of(c);
-                p.allowed(Permission::ViewRoutes, &s) || p.allowed(Permission::ViewInventory, &s) || p.allowed(Permission::ApproveChange, &s)
+                p.allowed(Permission::ViewRoutes, &s)
+                    || p.allowed(Permission::ViewInventory, &s)
+                    || p.allowed(Permission::ApproveChange, &s)
             })
             .collect(),
     ))
@@ -529,12 +594,7 @@ async fn detail(state: &AppState, p: &Principal, id: Uuid) -> ApiResult<ChangeDe
         && matches!(change.status.as_str(), "pending_approval" | "expired")
         && p.allowed(Permission::ApproveChange, &scope_of(&change))
         && p.allowed(kind_permission(ChangeKind::parse(&change.kind).unwrap_or(ChangeKind::Publish)), &scope_of(&change));
-    Ok(ChangeDetail {
-        change,
-        approvals,
-        job,
-        can_approve,
-    })
+    Ok(ChangeDetail { change, approvals, job, can_approve })
 }
 
 #[utoipa::path(get, path = "/api/v1/changes/{id}", tag = "changes", params(("id" = Uuid, Path)), responses((status = 200, body = ChangeDetail)))]
@@ -551,14 +611,24 @@ pub async fn get_change(State(state): State<AppState>, p: Principal, Path(id): P
 async fn live_base_version(state: &AppState, c: &Change) -> ApiResult<i64> {
     let kind = ChangeKind::parse(&c.kind).ok_or_else(ApiError::internal)?;
     let v: Option<(i64,)> = match kind {
-        ChangeKind::Publish | ChangeKind::Rollback => sqlx::query_as("SELECT active_revision FROM gateways WHERE id = $1").bind(c.gateway_id).fetch_optional(&state.db).await?,
-        ChangeKind::Activate => sqlx::query_as("SELECT version FROM gateways WHERE id = $1").bind(c.gateway_id).fetch_optional(&state.db).await?,
+        ChangeKind::Publish | ChangeKind::Rollback => {
+            sqlx::query_as("SELECT active_revision FROM gateways WHERE id = $1").bind(c.gateway_id).fetch_optional(&state.db).await?
+        }
+        ChangeKind::Activate => {
+            sqlx::query_as("SELECT version FROM gateways WHERE id = $1").bind(c.gateway_id).fetch_optional(&state.db).await?
+        }
         ChangeKind::Scale | ChangeKind::ServiceUpdate | ChangeKind::ServiceRollback => {
-            sqlx::query_as("SELECT spec_version FROM services WHERE id = $1 AND removed_at IS NULL").bind(c.service_id).fetch_optional(&state.db).await?
+            sqlx::query_as("SELECT spec_version FROM services WHERE id = $1 AND removed_at IS NULL")
+                .bind(c.service_id)
+                .fetch_optional(&state.db)
+                .await?
         }
         ChangeKind::Drain | ChangeKind::NodeActivate => {
             let nid: Uuid = c.resource_id.parse().map_err(|_| ApiError::internal())?;
-            sqlx::query_as("SELECT spec_version FROM nodes WHERE id = $1 AND removed_at IS NULL").bind(nid).fetch_optional(&state.db).await?
+            sqlx::query_as("SELECT spec_version FROM nodes WHERE id = $1 AND removed_at IS NULL")
+                .bind(nid)
+                .fetch_optional(&state.db)
+                .await?
         }
     };
     v.map(|x| x.0).ok_or_else(|| ApiError::conflict("resource_gone", "The target resource no longer exists"))
@@ -583,7 +653,12 @@ pub struct ApproveRequest {
 
 #[utoipa::path(post, path = "/api/v1/changes/{id}/approve", tag = "changes", request_body = ApproveRequest, params(("id" = Uuid, Path)),
     responses((status = 200, body = ChangeDetail), (status = 403, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
-pub async fn approve_change(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<ApproveRequest>) -> ApiResult<Json<ChangeDetail>> {
+pub async fn approve_change(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ApproveRequest>,
+) -> ApiResult<Json<ChangeDetail>> {
     let change = load_change(&state, id).await?;
     let scope = scope_of(&change);
     authorize(&state, &p, Permission::ApproveChange, scope, "changes.approve", "change", Some(id.to_string())).await?;
@@ -626,7 +701,10 @@ pub async fn approve_change(State(state): State<AppState>, p: Principal, Path(id
     .bind(approval_expiry(now))
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE changes SET status = 'approved', updated_at = now(), version = version + 1 WHERE id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE changes SET status = 'approved', updated_at = now(), version = version + 1 WHERE id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     Audit::new("changes.approve", "change", "succeeded")
         .actor(p.user_id, &p.username)
         .resource(id)
@@ -663,21 +741,14 @@ pub async fn execute_change(State(state): State<AppState>, p: Principal, Path(id
     if !matches!(change.status.as_str(), "ready" | "approved" | "pending_approval" | "expired") {
         return Err(ApiError::conflict("invalid_state", format!("Change is {}", change.status)));
     }
-    let approvals: Vec<(Uuid, String, i64, chrono::DateTime<chrono::Utc>, bool)> = sqlx::query_as(
-        "SELECT approver, digest, base_version, expires_at, revoked_at IS NOT NULL FROM approvals WHERE change_id = $1",
-    )
-    .bind(id)
-    .fetch_all(&state.db)
-    .await?;
+    let approvals: Vec<(Uuid, String, i64, chrono::DateTime<chrono::Utc>, bool)> =
+        sqlx::query_as("SELECT approver, digest, base_version, expires_at, revoked_at IS NOT NULL FROM approvals WHERE change_id = $1")
+            .bind(id)
+            .fetch_all(&state.db)
+            .await?;
     let approvals: Vec<ApprovalFacts> = approvals
         .into_iter()
-        .map(|(approver, digest, base_version, expires_at, revoked)| ApprovalFacts {
-            approver,
-            digest,
-            base_version,
-            expires_at,
-            revoked,
-        })
+        .map(|(approver, digest, base_version, expires_at, revoked)| ApprovalFacts { approver, digest, base_version, expires_at, revoked })
         .collect();
     let live = live_base_version(&state, &change).await?;
     if let Err(e) = check_execute(&facts(&change), &approvals, state.clock.now(), live) {
@@ -703,7 +774,10 @@ pub async fn execute_change(State(state): State<AppState>, p: Principal, Path(id
         return Err(ApiError::conflict(code, e.to_string()));
     }
     if let Some(c) = change.cluster_id {
-        if matches!(kind, ChangeKind::Scale | ChangeKind::Drain | ChangeKind::NodeActivate | ChangeKind::ServiceUpdate | ChangeKind::ServiceRollback) {
+        if matches!(
+            kind,
+            ChangeKind::Scale | ChangeKind::Drain | ChangeKind::NodeActivate | ChangeKind::ServiceUpdate | ChangeKind::ServiceRollback
+        ) {
             swarm_guard(&state, c).await?;
         }
     }
@@ -738,12 +812,7 @@ pub async fn execute_change(State(state): State<AppState>, p: Principal, Path(id
         .details(json!({"job_id": job_id}))
         .write(&mut *tx)
         .await?;
-    let body = serde_json::to_value(Accepted {
-        job_id,
-        change_id: id,
-        status: "queued".into(),
-    })
-    .unwrap();
+    let body = serde_json::to_value(Accepted { job_id, change_id: id, status: "queued".into() }).unwrap();
     idempotency::store(&mut *tx, p.user_id, &key, &req_digest, StatusCode::ACCEPTED, &body).await?;
     tx.commit().await?;
     state.job_wakeup.notify_waiters();

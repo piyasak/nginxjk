@@ -40,9 +40,8 @@ async fn ap01_two_person_approval_digest_drift_and_expiry() {
     assert_eq!(wrong.status, 409);
     // Execute before approval fails.
     let key = uuid::Uuid::new_v4().to_string();
-    let early = admin
-        .send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", act.id()), None, &[("idempotency-key", &key)])
-        .await;
+    let early =
+        admin.send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", act.id()), None, &[("idempotency-key", &key)]).await;
     assert_eq!(early.status, 409, "{}", early.body);
     bob.post(&format!("/api/v1/changes/{}/approve", act.id()), json!({"digest": digest})).await.ok(200);
     let job = admin.execute(&act.id()).await;
@@ -64,9 +63,8 @@ async fn ap01_two_person_approval_digest_drift_and_expiry() {
     // B goes first; A's approval is now for a stale base → drift.
     assert_eq!(admin.execute(&ch_b.id()).await["status"], "succeeded");
     let key = uuid::Uuid::new_v4().to_string();
-    let drift = admin
-        .send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", ch_a.id()), None, &[("idempotency-key", &key)])
-        .await;
+    let drift =
+        admin.send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", ch_a.id()), None, &[("idempotency-key", &key)]).await;
     assert_eq!(drift.status, 409, "{}", drift.body);
     assert_eq!(drift.body["code"], "drift");
     assert_eq!(env.proxy.get("prod.example.test", "/").await.1["backend"], "alpha");
@@ -81,9 +79,8 @@ async fn ap01_two_person_approval_digest_drift_and_expiry() {
         .await
         .unwrap();
     let key = uuid::Uuid::new_v4().to_string();
-    let expired = admin
-        .send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", ch_c.id()), None, &[("idempotency-key", &key)])
-        .await;
+    let expired =
+        admin.send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", ch_c.id()), None, &[("idempotency-key", &key)]).await;
     assert_eq!(expired.status, 409, "{}", expired.body);
     assert_eq!(expired.body["code"], "approval_expired");
 }
@@ -135,9 +132,8 @@ async fn ac03_sessions_throttling_csrf_and_auth01() {
     let Some(env) = start("pilot").await else { return };
     let admin = Api::bootstrap(&env).await;
     // Bootstrap is one-time.
-    let again = Api::anonymous(&env)
-        .post("/api/v1/bootstrap", json!({"username": "eve", "display_name": "Eve", "password": ADMIN_PASSWORD}))
-        .await;
+    let again =
+        Api::anonymous(&env).post("/api/v1/bootstrap", json!({"username": "eve", "display_name": "Eve", "password": ADMIN_PASSWORD})).await;
     assert!(again.status == 409 || again.status == 403, "{}", again.body);
     // Writes need the CSRF header.
     let mut no_csrf = admin.clone();
@@ -190,7 +186,10 @@ async fn px03_certificate_upload_publish_and_rotation() {
     assert!(up.body.get("private_key").is_none() && !up.body.to_string().contains("PRIVATE KEY"), "key material must never be returned");
     let cert_id = up.id();
     admin
-        .post("/api/v1/routes", json!({"host": "secure.example.test", "prefix": "/", "pool_id": pool, "certificate_id": cert_id, "force_https": true}))
+        .post(
+            "/api/v1/routes",
+            json!({"host": "secure.example.test", "prefix": "/", "pool_id": pool, "certificate_id": cert_id, "force_https": true}),
+        )
         .await
         .ok(201);
     let (_, job) = admin.publish_current().await;

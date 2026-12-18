@@ -28,12 +28,7 @@ pub fn free_port() -> u16 {
 }
 
 pub fn http() -> reqwest::Client {
-    reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(15))
-        .build()
-        .unwrap()
+    reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build().unwrap()
 }
 
 // ------------------------------------------------------------------ fixture backends
@@ -68,11 +63,7 @@ async fn health(State(s): State<BState>) -> impl IntoResponse {
 pub async fn backend(name: &str) -> Backend {
     let healthy = Arc::new(AtomicBool::new(true));
     let hits = Arc::new(AtomicU64::new(0));
-    let st = BState {
-        name: name.into(),
-        healthy: healthy.clone(),
-        hits: hits.clone(),
-    };
+    let st = BState { name: name.into(), healthy: healthy.clone(), hits: hits.clone() };
     let app = Router::new().route("/health", get(health)).fallback(echo).with_state(st);
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -255,12 +246,7 @@ impl Resp {
 
 impl Api {
     pub fn anonymous(env: &Env) -> Api {
-        Api {
-            base: env.base.clone(),
-            cookie: None,
-            csrf: None,
-            user_id: None,
-        }
+        Api { base: env.base.clone(), cookie: None, csrf: None, user_id: None }
     }
 
     pub async fn send(&self, method: reqwest::Method, path: &str, body: Option<Value>, extra: &[(&str, &str)]) -> Resp {
@@ -310,12 +296,7 @@ impl Api {
             .filter_map(|v| v.to_str().ok())
             .map(|v| v.split(';').next().unwrap().to_string())
             .collect();
-        let mut api = Api {
-            base: env.base.clone(),
-            cookie: Some(cookies.join("; ")),
-            csrf: None,
-            user_id: None,
-        };
+        let mut api = Api { base: env.base.clone(), cookie: Some(cookies.join("; ")), csrf: None, user_id: None };
         let me = api.get("/api/v1/session").await.ok(200);
         api.csrf = me.body["csrf_token"].as_str().map(String::from);
         api.user_id = me.body["user_id"].as_str().map(String::from);

@@ -25,7 +25,10 @@ async fn m1_route_publish_reject_and_rollback_through_real_proxy() {
 
     // Simulation is a prediction and does no I/O.
     let sim = admin
-        .post(&format!("/api/v1/routes/{}/simulate", route.id()), json!({"host": "app.example.test", "path": "/x", "source_ip": "203.0.113.9"}))
+        .post(
+            &format!("/api/v1/routes/{}/simulate", route.id()),
+            json!({"host": "app.example.test", "path": "/x", "source_ip": "203.0.113.9"}),
+        )
         .await
         .ok(200);
     assert_eq!(sim.body["result"]["verification"], "predicted", "{}", sim.body);
@@ -90,9 +93,8 @@ async fn m1_route_publish_reject_and_rollback_through_real_proxy() {
     assert_eq!(r4["content_digest"], rev1["content_digest"], "rollback must restore identical content");
 
     // Executing the same change again with a new key is refused (already queued/done).
-    let again = admin
-        .send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", ch.id()), None, &[("idempotency-key", "k-2")])
-        .await;
+    let again =
+        admin.send(reqwest::Method::POST, &format!("/api/v1/changes/{}/execute", ch.id()), None, &[("idempotency-key", "k-2")]).await;
     assert_eq!(again.status, 409, "{}", again.body);
 
     // Audit trail records the publishes with digests.
@@ -126,7 +128,12 @@ async fn px06_execute_is_idempotent() {
     let other = admin.post("/api/v1/changes", json!({"kind": "publish", "revision_id": rev["id"]})).await;
     assert!(other.status == 409 || other.status == 201);
     let reuse = admin
-        .send(reqwest::Method::POST, "/api/v1/changes", Some(json!({"kind": "rollback", "target_revision_id": rev["id"]})), &[("idempotency-key", "same-key")])
+        .send(
+            reqwest::Method::POST,
+            "/api/v1/changes",
+            Some(json!({"kind": "rollback", "target_revision_id": rev["id"]})),
+            &[("idempotency-key", "same-key")],
+        )
         .await;
     assert_eq!(reuse.status, 409, "{}", reuse.body);
     assert_eq!(reuse.body["code"], "idempotency_key_reused");

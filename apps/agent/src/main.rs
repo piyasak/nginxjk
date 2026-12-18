@@ -80,11 +80,7 @@ async fn main() -> anyhow::Result<()> {
                 _ => anyhow::bail!("pass exactly one of --docker-host or --fixture"),
             };
             let id = Identity::load(&cli.state_dir)?.ok_or_else(|| anyhow::anyhow!("not enrolled: run `rustgate-agent enroll` first"))?;
-            let agent = Agent {
-                controller: cli.controller,
-                http: mtls_client(&id)?,
-                swarm,
-            };
+            let agent = Agent { controller: cli.controller, http: mtls_client(&id)?, swarm };
             agent.run(Duration::from_secs(inventory_secs), Duration::from_secs(poll_secs)).await;
         }
     }

@@ -39,18 +39,10 @@ struct Outcome {
 }
 
 fn ok(progress: Value) -> Outcome {
-    Outcome {
-        status: "succeeded",
-        error: None,
-        progress,
-    }
+    Outcome { status: "succeeded", error: None, progress }
 }
 fn fail(msg: impl Into<String>, progress: Value) -> Outcome {
-    Outcome {
-        status: "failed",
-        error: Some(msg.into()),
-        progress,
-    }
+    Outcome { status: "failed", error: Some(msg.into()), progress }
 }
 
 pub async fn run_worker(state: AppState) {
@@ -93,27 +85,18 @@ async fn claim_next(state: &AppState) -> sqlx::Result<Option<(Uuid, Uuid, String
 /// Jobs left running by a previous controller process: publish jobs are reconciled
 /// against the proxy's observed state; others become `unknown`.
 async fn reconcile_interrupted(state: &AppState) {
-    let rows: Vec<(Uuid, Uuid, String)> = sqlx::query_as("SELECT id, change_id, kind FROM jobs WHERE status = 'running'")
-        .fetch_all(&state.db)
-        .await
-        .unwrap_or_default();
+    let rows: Vec<(Uuid, Uuid, String)> =
+        sqlx::query_as("SELECT id, change_id, kind FROM jobs WHERE status = 'running'").fetch_all(&state.db).await.unwrap_or_default();
     for (job, change, kind) in rows {
         let msg = format!("controller restarted while {kind} was running; reconcile observed state before retrying");
-        let _ = finish(state, job, change, Outcome {
-            status: "unknown",
-            error: Some(msg),
-            progress: json!({"phase": "interrupted"}),
-        })
-        .await;
+        let _ =
+            finish(state, job, change, Outcome { status: "unknown", error: Some(msg), progress: json!({"phase": "interrupted"}) }).await;
     }
 }
 
 async fn set_progress(state: &AppState, job: Uuid, progress: Value) {
-    let _ = sqlx::query("UPDATE jobs SET progress = $2, updated_at = now() WHERE id = $1")
-        .bind(job)
-        .bind(progress)
-        .execute(&state.db)
-        .await;
+    let _ =
+        sqlx::query("UPDATE jobs SET progress = $2, updated_at = now() WHERE id = $1").bind(job).bind(progress).execute(&state.db).await;
     state.publish("jobs", Some(job.to_string()));
 }
 
@@ -131,13 +114,12 @@ async fn finish(state: &AppState, job: Uuid, change: Uuid, o: Outcome) -> sqlx::
         .bind(o.status)
         .execute(&mut *tx)
         .await?;
-    let (kind, requester): (String, Uuid) = sqlx::query_as("SELECT kind, requested_by FROM changes WHERE id = $1")
-        .bind(change)
-        .fetch_one(&mut *tx)
-        .await?;
+    let (kind, requester): (String, Uuid) =
+        sqlx::query_as("SELECT kind, requested_by FROM changes WHERE id = $1").bind(change).fetch_one(&mut *tx).await?;
     let result = if o.status == "succeeded" { "succeeded" } else { "failed" };
     let action = format!("change.{kind}.execute");
-    let mut a = Audit::new(&action, "change", result).resource(change).details(json!({"job_id": job, "status": o.status, "error": o.error}));
+    let mut a =
+        Audit::new(&action, "change", result).resource(change).details(json!({"job_id": job, "status": o.status, "error": o.error}));
     a.actor = Some(requester);
     a.write(&mut *tx).await?;
     tx.commit().await?;
@@ -254,11 +236,7 @@ async fn run_publish(state: &AppState, job: Uuid, change: &ChangeRow) -> Outcome
                     .execute(&state.db)
                     .await;
             }
-            Outcome {
-                status,
-                error: Some(msg),
-                progress,
-            }
+            Outcome { status, error: Some(msg), progress }
         }
     }
 }
@@ -296,7 +274,14 @@ type DeliverErr = (&'static str, String, Value);
 
 /// Stage certificates, push the snapshot, and handle lost acknowledgements by querying
 /// observed state before any retry.
-async fn deliver(state: &AppState, job: Uuid, url: &str, snapshot: &GatewaySnapshot, digest: &str, number: i64) -> Result<String, DeliverErr> {
+async fn deliver(
+    state: &AppState,
+    job: Uuid,
+    url: &str,
+    snapshot: &GatewaySnapshot,
+    digest: &str,
+    number: i64,
+) -> Result<String, DeliverErr> {
     set_progress(state, job, json!({"phase": "staging_certificates", "revision": number})).await;
     for c in &snapshot.certificates {
         let row: Option<(String, Uuid)> =
@@ -307,27 +292,23 @@ async fn deliver(state: &AppState, job: Uuid, url: &str, snapshot: &GatewaySnaps
                 .await
                 .map_err(|e| ("failed", e.to_string(), json!({})))?;
         let Some((cert_pem, secret)) = row else {
-            return Err(("failed", format!("certificate {} v{} is no longer available", c.id, c.version), json!({"phase": "staging_certificates"})));
+            return Err((
+                "failed",
+                format!("certificate {} v{} is no longer available", c.id, c.version),
+                json!({"phase": "staging_certificates"}),
+            ));
         };
         let key = state
             .secrets
             .get(secret)
             .await
             .map_err(|_| ("failed", format!("certificate {} key is unavailable", c.id), json!({"phase": "staging_certificates"})))?;
-        let m = CertificateMaterial {
-            id: c.id,
-            version: c.version,
-            cert_pem,
-            key_pem: String::from_utf8(key).unwrap_or_default(),
-        };
+        let m = CertificateMaterial { id: c.id, version: c.version, cert_pem, key_pem: String::from_utf8(key).unwrap_or_default() };
         if let Err(e) = state.gateway_client.put_certificate(url, &m).await {
             return Err(("failed", format!("staging certificate failed: {e}"), json!({"phase": "staging_certificates"})));
         }
     }
-    let env = SnapshotEnvelope {
-        digest: digest.to_string(),
-        snapshot: snapshot.clone(),
-    };
+    let env = SnapshotEnvelope { digest: digest.to_string(), snapshot: snapshot.clone() };
     set_progress(state, job, json!({"phase": "activating", "revision": number})).await;
     for attempt in 0..2 {
         match state.gateway_client.put_snapshot(url, &env).await {
@@ -429,12 +410,13 @@ async fn run_scale(state: &AppState, job: Uuid, change: &ChangeRow) -> Outcome {
         return fail("change lacks cluster or service", json!({}));
     };
     let replicas = change.payload.get("replicas").and_then(Value::as_i64).unwrap_or(0);
-    let row: Option<(String, i64, String)> = sqlx::query_as("SELECT external_id, spec_version, mode FROM services WHERE id = $1 AND removed_at IS NULL")
-        .bind(service_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten();
+    let row: Option<(String, i64, String)> =
+        sqlx::query_as("SELECT external_id, spec_version, mode FROM services WHERE id = $1 AND removed_at IS NULL")
+            .bind(service_id)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten();
     let Some((external, version, mode)) = row else {
         return fail("service no longer exists", json!({}));
     };
@@ -447,27 +429,18 @@ async fn run_scale(state: &AppState, job: Uuid, change: &ChangeRow) -> Outcome {
     if let Err(e) = preflight_cluster(state, cluster_id).await {
         return fail(e, json!({}));
     }
-    let cmd = AgentCommand::Scale {
-        service_id: external,
-        expected_version: version,
-        replicas,
-    };
+    let cmd = AgentCommand::Scale { service_id: external, expected_version: version, replicas };
     if let Err((s, m)) = dispatch(state, job, cluster_id, &cmd).await {
-        return Outcome {
-            status: s,
-            error: Some(m),
-            progress: json!({"phase": "dispatch"}),
-        };
+        return Outcome { status: s, error: Some(m), progress: json!({"phase": "dispatch"}) };
     }
     let started = Utc::now();
     loop {
-        let (running,): (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM tasks WHERE service_id = $1 AND state = 'running' AND desired_state = 'running'",
-        )
-        .bind(service_id)
-        .fetch_one(&state.db)
-        .await
-        .unwrap_or((0,));
+        let (running,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM tasks WHERE service_id = $1 AND state = 'running' AND desired_state = 'running'")
+                .bind(service_id)
+                .fetch_one(&state.db)
+                .await
+                .unwrap_or((0,));
         let elapsed = (Utc::now() - started).num_seconds();
         set_progress(state, job, json!({"phase": "converging", "desired": replicas, "running": running, "elapsed_secs": elapsed})).await;
         if running == replicas {
@@ -500,12 +473,13 @@ async fn run_availability(state: &AppState, job: Uuid, change: &ChangeRow) -> Ou
         Ok(n) => n,
         Err(_) => return fail("invalid node id", json!({})),
     };
-    let row: Option<(String, i64, String)> = sqlx::query_as("SELECT external_id, spec_version, role FROM nodes WHERE id = $1 AND removed_at IS NULL")
-        .bind(node_id)
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten();
+    let row: Option<(String, i64, String)> =
+        sqlx::query_as("SELECT external_id, spec_version, role FROM nodes WHERE id = $1 AND removed_at IS NULL")
+            .bind(node_id)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten();
     let Some((external, version, role)) = row else {
         return fail("node no longer exists", json!({}));
     };
@@ -526,17 +500,9 @@ async fn run_availability(state: &AppState, job: Uuid, change: &ChangeRow) -> Ou
     if let Err(e) = preflight_cluster(state, cluster_id).await {
         return fail(e, json!({}));
     }
-    let cmd = AgentCommand::SetAvailability {
-        node_id: external,
-        expected_version: version,
-        availability: target.into(),
-    };
+    let cmd = AgentCommand::SetAvailability { node_id: external, expected_version: version, availability: target.into() };
     if let Err((s, m)) = dispatch(state, job, cluster_id, &cmd).await {
-        return Outcome {
-            status: s,
-            error: Some(m),
-            progress: json!({}),
-        };
+        return Outcome { status: s, error: Some(m), progress: json!({}) };
     }
     let deadline = Utc::now() + chrono::Duration::seconds(state.cfg.convergence_secs);
     loop {
@@ -585,10 +551,7 @@ async fn run_service_update(state: &AppState, job: Uuid, change: &ChangeRow) -> 
     }
     let rollback = change.kind == "service_rollback";
     let cmd = if rollback {
-        AgentCommand::RollbackService {
-            service_id: external,
-            expected_version: version,
-        }
+        AgentCommand::RollbackService { service_id: external, expected_version: version }
     } else {
         AgentCommand::UpdateImage {
             service_id: external,
@@ -597,11 +560,7 @@ async fn run_service_update(state: &AppState, job: Uuid, change: &ChangeRow) -> 
         }
     };
     if let Err((s, m)) = dispatch(state, job, cluster_id, &cmd).await {
-        return Outcome {
-            status: s,
-            error: Some(m),
-            progress: json!({}),
-        };
+        return Outcome { status: s, error: Some(m), progress: json!({}) };
     }
     let started = Utc::now();
     loop {
@@ -615,15 +574,18 @@ async fn run_service_update(state: &AppState, job: Uuid, change: &ChangeRow) -> 
         set_progress(state, job, json!({"phase": "rolling", "update_state": upd, "elapsed_secs": elapsed})).await;
         match upd.as_deref() {
             Some("completed") | Some("rollback_completed") if spec > version => {
-                return ok(json!({"phase": "completed", "update_state": upd, "note": "Service rollback restores the previous service spec only; it does not restore application data"}));
+                return ok(
+                    json!({"phase": "completed", "update_state": upd, "note": "Service rollback restores the previous service spec only; it does not restore application data"}),
+                );
             }
             Some("paused") | Some("rollback_paused") => {
-                let errors: Vec<(String, Option<String>)> =
-                    sqlx::query_as("SELECT external_id, COALESCE(error, message) FROM tasks WHERE service_id = $1 AND state IN ('failed','rejected')")
-                        .bind(service_id)
-                        .fetch_all(&state.db)
-                        .await
-                        .unwrap_or_default();
+                let errors: Vec<(String, Option<String>)> = sqlx::query_as(
+                    "SELECT external_id, COALESCE(error, message) FROM tasks WHERE service_id = $1 AND state IN ('failed','rejected')",
+                )
+                .bind(service_id)
+                .fetch_all(&state.db)
+                .await
+                .unwrap_or_default();
                 return Outcome {
                     status: "failed",
                     error: Some(format!("rollout paused: {}", msg.unwrap_or_default())),

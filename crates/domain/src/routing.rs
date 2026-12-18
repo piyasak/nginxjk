@@ -39,21 +39,12 @@ impl RouteIndex {
         for (host, prefix, idx) in entries {
             let list = by_host.entry(host.to_string()).or_default();
             if let Some((_, first)) = list.iter().find(|(p, _)| p == prefix) {
-                return Err(DuplicateRoute {
-                    host: host.to_string(),
-                    prefix: prefix.to_string(),
-                    first: *first,
-                    second: idx,
-                });
+                return Err(DuplicateRoute { host: host.to_string(), prefix: prefix.to_string(), first: *first, second: idx });
             }
             list.push((prefix.to_string(), idx));
         }
         for list in by_host.values_mut() {
-            list.sort_by(|a, b| {
-                segment_count(&b.0)
-                    .cmp(&segment_count(&a.0))
-                    .then(b.0.len().cmp(&a.0.len()))
-            });
+            list.sort_by(|a, b| segment_count(&b.0).cmp(&segment_count(&a.0)).then(b.0.len().cmp(&a.0.len())));
         }
         Ok(Self { by_host })
     }
@@ -80,12 +71,7 @@ mod tests {
     use super::*;
 
     fn idx() -> RouteIndex {
-        RouteIndex::build([
-            ("shop.test", "/", 0),
-            ("shop.test", "/api", 1),
-            ("shop.test", "/api/v2", 2),
-        ])
-        .unwrap()
+        RouteIndex::build([("shop.test", "/", 0), ("shop.test", "/api", 1), ("shop.test", "/api/v2", 2)]).unwrap()
     }
 
     #[test]

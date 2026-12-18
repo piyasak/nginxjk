@@ -33,10 +33,7 @@ impl Metrics {
             _ => &m.s5,
         }
         .fetch_add(1, Ordering::Relaxed);
-        let idx = LATENCY_BUCKETS_MS
-            .iter()
-            .position(|b| latency_ms <= *b)
-            .unwrap_or(LATENCY_BUCKETS_MS.len());
+        let idx = LATENCY_BUCKETS_MS.iter().position(|b| latency_ms <= *b).unwrap_or(LATENCY_BUCKETS_MS.len());
         m.buckets[idx].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -63,10 +60,7 @@ impl Metrics {
         out.push_str("# TYPE rustgate_requests_total counter\n");
         for r in self.snapshot() {
             for (class, v) in [("2xx", r.status_2xx), ("3xx", r.status_3xx), ("4xx", r.status_4xx), ("5xx", r.status_5xx)] {
-                out.push_str(&format!(
-                    "rustgate_requests_total{{route=\"{}\",class=\"{class}\"}} {v}\n",
-                    r.route_id
-                ));
+                out.push_str(&format!("rustgate_requests_total{{route=\"{}\",class=\"{class}\"}} {v}\n", r.route_id));
             }
         }
         out.push_str("# TYPE rustgate_request_duration_ms histogram\n");
@@ -74,19 +68,10 @@ impl Metrics {
             let mut cum = 0;
             for (i, c) in r.latency_buckets.iter().enumerate() {
                 cum += c;
-                let le = LATENCY_BUCKETS_MS
-                    .get(i)
-                    .map(|b| b.to_string())
-                    .unwrap_or_else(|| "+Inf".into());
-                out.push_str(&format!(
-                    "rustgate_request_duration_ms_bucket{{route=\"{}\",le=\"{le}\"}} {cum}\n",
-                    r.route_id
-                ));
+                let le = LATENCY_BUCKETS_MS.get(i).map(|b| b.to_string()).unwrap_or_else(|| "+Inf".into());
+                out.push_str(&format!("rustgate_request_duration_ms_bucket{{route=\"{}\",le=\"{le}\"}} {cum}\n", r.route_id));
             }
-            out.push_str(&format!(
-                "rustgate_request_duration_ms_count{{route=\"{}\"}} {cum}\n",
-                r.route_id
-            ));
+            out.push_str(&format!("rustgate_request_duration_ms_count{{route=\"{}\"}} {cum}\n", r.route_id));
         }
         out.push_str(&format!(
             "# TYPE rustgate_unmatched_requests_total counter\nrustgate_unmatched_requests_total {}\n",

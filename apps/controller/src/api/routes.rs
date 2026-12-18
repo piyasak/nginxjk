@@ -210,7 +210,8 @@ pub async fn create_route(State(state): State<AppState>, p: Principal, Json(req)
 #[utoipa::path(get, path = "/api/v1/routes/{id}", tag = "routes", params(("id" = Uuid, Path)), responses((status = 200, body = Route)))]
 pub async fn get_route(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let route = load_route(&state, id).await?;
-    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(route.gateway_id), "routes.get", "route", Some(id.to_string())).await?;
+    authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(route.gateway_id), "routes.get", "route", Some(id.to_string()))
+        .await?;
     Ok(with_etag(route.version, route))
 }
 
@@ -236,9 +237,24 @@ pub struct PatchRoute {
 
 #[utoipa::path(patch, path = "/api/v1/routes/{id}", tag = "routes", request_body = PatchRoute, params(("id" = Uuid, Path)),
     responses((status = 200, body = Route), (status = 412, body = crate::error::ErrorBody), (status = 428, body = crate::error::ErrorBody)))]
-pub async fn patch_route(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, headers: HeaderMap, Json(req): Json<PatchRoute>) -> ApiResult<Response> {
+pub async fn patch_route(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(req): Json<PatchRoute>,
+) -> ApiResult<Response> {
     let current = load_route(&state, id).await?;
-    authorize(&state, &p, Permission::SaveRouteDraft, ResourceScope::gateway(current.gateway_id), "routes.update", "route", Some(id.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::SaveRouteDraft,
+        ResourceScope::gateway(current.gateway_id),
+        "routes.update",
+        "route",
+        Some(id.to_string()),
+    )
+    .await?;
     let expected = if_match(&headers)?;
     if current.archived && req.archived != Some(false) {
         return Err(ApiError::conflict("archived", "Archived routes cannot be edited"));
@@ -251,7 +267,13 @@ pub async fn patch_route(State(state): State<AppState>, p: Principal, Path(id): 
     let archived_at = match req.archived {
         Some(true) => Some(state.clock.now()),
         Some(false) => None,
-        None => if current.archived { Some(state.clock.now()) } else { None },
+        None => {
+            if current.archived {
+                Some(state.clock.now())
+            } else {
+                None
+            }
+        }
     };
     let mut tx = state.db.begin().await?;
     let r = sqlx::query(
@@ -305,7 +327,12 @@ pub struct DuplicateRoute {
 
 #[utoipa::path(post, path = "/api/v1/routes/{id}/duplicate", tag = "routes", request_body = DuplicateRoute, params(("id" = Uuid, Path)),
     responses((status = 201, body = Route)))]
-pub async fn duplicate_route(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<DuplicateRoute>) -> ApiResult<Response> {
+pub async fn duplicate_route(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DuplicateRoute>,
+) -> ApiResult<Response> {
     let src = load_route(&state, id).await?;
     let create = CreateRoute {
         gateway_id: Some(src.gateway_id),
@@ -331,9 +358,23 @@ pub struct SimulationResponse {
 
 #[utoipa::path(post, path = "/api/v1/routes/{id}/simulate", tag = "routes", request_body = SimulationRequest, params(("id" = Uuid, Path)),
     responses((status = 200, body = SimulationResponse)))]
-pub async fn simulate_route(State(state): State<AppState>, p: Principal, Path(id): Path<Uuid>, Json(req): Json<SimulationRequest>) -> ApiResult<Json<SimulationResponse>> {
+pub async fn simulate_route(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<Uuid>,
+    Json(req): Json<SimulationRequest>,
+) -> ApiResult<Json<SimulationResponse>> {
     let route = load_route(&state, id).await?;
-    authorize(&state, &p, Permission::SimulateRoute, ResourceScope::gateway(route.gateway_id), "routes.simulate", "route", Some(id.to_string())).await?;
+    authorize(
+        &state,
+        &p,
+        Permission::SimulateRoute,
+        ResourceScope::gateway(route.gateway_id),
+        "routes.simulate",
+        "route",
+        Some(id.to_string()),
+    )
+    .await?;
     let gw = load_gateway(&state.db, route.gateway_id).await?.ok_or_else(|| ApiError::not_found("gateway"))?;
     // Read-only: builds an in-memory candidate, no revision, no network calls, no quota.
     let (snapshot, issues) = build_candidate(&state.db, &gw, 0, state.cfg.stale_after_secs).await?;
@@ -342,16 +383,8 @@ pub async fn simulate_route(State(state): State<AppState>, p: Principal, Path(id
         Err(more) => {
             let mut all = issues;
             all.extend(more);
-            return Ok(Json(SimulationResponse {
-                result: None,
-                issues: all,
-                source: "draft".into(),
-            }));
+            return Ok(Json(SimulationResponse { result: None, issues: all, source: "draft".into() }));
         }
     };
-    Ok(Json(SimulationResponse {
-        result: Some(simulate(&compiled, &req)),
-        issues,
-        source: "draft".into(),
-    }))
+    Ok(Json(SimulationResponse { result: Some(simulate(&compiled, &req)), issues, source: "draft".into() }))
 }

@@ -59,7 +59,13 @@ impl DockerSwarm {
         Ok((s, v))
     }
 
-    async fn update(&self, id: &str, expected: i64, rollback: bool, f: impl FnOnce(&mut bollard::models::ServiceSpec)) -> anyhow::Result<()> {
+    async fn update(
+        &self,
+        id: &str,
+        expected: i64,
+        rollback: bool,
+        f: impl FnOnce(&mut bollard::models::ServiceSpec),
+    ) -> anyhow::Result<()> {
         let (svc, live) = self.service_version(id).await?;
         if live != expected {
             return Err(StaleVersion { expected, live }.into());
@@ -178,7 +184,10 @@ impl SwarmApi for DockerSwarm {
                     error: st.err,
                     container_id: st.container_status.and_then(|c| c.container_id),
                     image: t.spec.and_then(|s| s.container_spec).and_then(|c| c.image),
-                    updated_at: t.updated_at.and_then(|d| chrono::DateTime::parse_from_rfc3339(&d).ok()).map(|d| d.with_timezone(&chrono::Utc)),
+                    updated_at: t
+                        .updated_at
+                        .and_then(|d| chrono::DateTime::parse_from_rfc3339(&d).ok())
+                        .map(|d| d.with_timezone(&chrono::Utc)),
                     addresses: vec![],
                 }
             })
@@ -290,14 +299,7 @@ impl FixtureSwarm {
             image: image.into(),
             networks: vec!["demo-net".into()],
             published_ports: port
-                .map(|p| {
-                    vec![PublishedPort {
-                        protocol: "tcp".into(),
-                        target_port: 8080,
-                        published_port: p,
-                        mode: "ingress".into(),
-                    }]
-                })
+                .map(|p| vec![PublishedPort { protocol: "tcp".into(), target_port: 8080, published_port: p, mode: "ingress".into() }])
                 .unwrap_or_default(),
             constraints: vec![],
             reserve_nano_cpus: 250_000_000,
@@ -310,11 +312,33 @@ impl FixtureSwarm {
         let mut inv = Inventory {
             swarm_id: "fixture-swarm".into(),
             collected_at: chrono::Utc::now(),
-            nodes: vec![node("mgr1", "demo-manager-1", "manager", true), node("wrk1", "demo-worker-1", "worker", false), node("wrk2", "demo-worker-2", "worker", false)],
+            nodes: vec![
+                node("mgr1", "demo-manager-1", "manager", true),
+                node("wrk1", "demo-worker-1", "worker", false),
+                node("wrk2", "demo-worker-2", "worker", false),
+            ],
             services: vec![
-                svc("svc-web", "demo_web", Some(2), "registry.example/demo-web@sha256:1111111111111111111111111111111111111111111111111111111111111111", Some(30080)),
-                svc("svc-api", "demo_api", Some(3), "registry.example/demo-api@sha256:2222222222222222222222222222222222222222222222222222222222222222", None),
-                svc("svc-mon", "demo_monitor", None, "registry.example/demo-monitor@sha256:3333333333333333333333333333333333333333333333333333333333333333", None),
+                svc(
+                    "svc-web",
+                    "demo_web",
+                    Some(2),
+                    "registry.example/demo-web@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                    Some(30080),
+                ),
+                svc(
+                    "svc-api",
+                    "demo_api",
+                    Some(3),
+                    "registry.example/demo-api@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                    None,
+                ),
+                svc(
+                    "svc-mon",
+                    "demo_monitor",
+                    None,
+                    "registry.example/demo-monitor@sha256:3333333333333333333333333333333333333333333333333333333333333333",
+                    None,
+                ),
             ],
             tasks: vec![],
             networks: vec![NetworkInfo {
@@ -338,7 +362,8 @@ impl FixtureSwarm {
 fn reschedule(inv: &mut Inventory, service_id: &str) {
     let Some(svc) = inv.services.iter().find(|s| s.external_id == service_id).cloned() else { return };
     inv.tasks.retain(|t| t.service_external_id != service_id || t.desired_state != "running");
-    let active: Vec<String> = inv.nodes.iter().filter(|n| n.availability == "active" && n.state == "ready").map(|n| n.external_id.clone()).collect();
+    let active: Vec<String> =
+        inv.nodes.iter().filter(|n| n.availability == "active" && n.state == "ready").map(|n| n.external_id.clone()).collect();
     let placements: Vec<String> = match svc.replicas {
         Some(r) => (0..r.max(0) as usize).filter_map(|i| active.get(i % active.len().max(1)).cloned()).collect(),
         None => active.clone(),

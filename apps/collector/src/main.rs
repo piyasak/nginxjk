@@ -56,7 +56,15 @@ async fn main() -> anyhow::Result<()> {
     anyhow::ensure!(!cli.controller.is_empty(), "--controller is required");
     match cli.cmd {
         Cmd::Enroll { token_file, ca_file, name } => {
-            let id = enroll(&cli.controller, &std::fs::read_to_string(ca_file)?, &std::fs::read_to_string(token_file)?, "collector", &name, &cli.state_dir).await?;
+            let id = enroll(
+                &cli.controller,
+                &std::fs::read_to_string(ca_file)?,
+                &std::fs::read_to_string(token_file)?,
+                "collector",
+                &name,
+                &cli.state_dir,
+            )
+            .await?;
             tracing::info!(identity = %id.identity_id, "collector enrolled");
         }
         Cmd::Run { input, node, spool_max_bytes, heartbeat_secs } => {

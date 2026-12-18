@@ -84,11 +84,7 @@ fn main() -> anyhow::Result<()> {
         None => None,
     };
     std::fs::create_dir_all(&args.state_dir)?;
-    let state = Arc::new(ProxyState::new(ProxyConfig {
-        state_dir: args.state_dir.clone(),
-        admin_token: token,
-        upstream_ca_pem,
-    }));
+    let state = Arc::new(ProxyState::new(ProxyConfig { state_dir: args.state_dir.clone(), admin_token: token, upstream_ca_pem }));
     state.load_from_disk();
 
     let conf = ServerConf {
@@ -100,13 +96,7 @@ fn main() -> anyhow::Result<()> {
     let mut server = Server::new_with_opt_and_conf(None, conf);
     server.bootstrap();
 
-    let mut proxy = pingora::proxy::http_proxy_service(
-        &server.configuration,
-        Gateway {
-            state: state.clone(),
-            upstream_ca,
-        },
-    );
+    let mut proxy = pingora::proxy::http_proxy_service(&server.configuration, Gateway { state: state.clone(), upstream_ca });
     proxy.add_tcp(&args.http_listen);
     if let Some(https) = &args.https_listen {
         let mut tls = pingora::listeners::tls::TlsSettings::with_callbacks(Box::new(SniResolver { state: state.clone() }))?;
@@ -114,13 +104,7 @@ fn main() -> anyhow::Result<()> {
         proxy.add_tls_with_settings(https, None, tls);
     }
     server.add_service(proxy);
-    server.add_service(background_service(
-        "rustgate-admin",
-        Background {
-            state,
-            admin_listen: args.admin_listen,
-        },
-    ));
+    server.add_service(background_service("rustgate-admin", Background { state, admin_listen: args.admin_listen }));
     tracing::info!(http = %args.http_listen, https = ?args.https_listen, "rustgate proxy starting");
     server.run_forever();
 }

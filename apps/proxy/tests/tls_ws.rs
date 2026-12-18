@@ -41,11 +41,7 @@ fn tls_client(ca_pem: &str, host: &str, addr: std::net::SocketAddr) -> reqwest::
 async fn served_fingerprint(ca_pem: &str, host: &str, addr: std::net::SocketAddr) -> (u16, String) {
     let c = tls_client(ca_pem, host, addr);
     let r = c.get(format!("https://{host}:{}/", addr.port())).send().await.unwrap();
-    let der = r
-        .extensions()
-        .get::<reqwest::tls::TlsInfo>()
-        .and_then(|i| i.peer_certificate().map(|d| d.to_vec()))
-        .unwrap();
+    let der = r.extensions().get::<reqwest::tls::TlsInfo>().and_then(|i| i.peer_certificate().map(|d| d.to_vec())).unwrap();
     (r.status().as_u16(), hex::encode(Sha256::digest(&der)))
 }
 

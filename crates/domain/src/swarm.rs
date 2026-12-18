@@ -44,38 +44,15 @@ pub fn evaluate_quorum(managers: &[ManagerView]) -> QuorumReport {
     let leaders = managers.iter().filter(|m| m.leader == Some(true)).count();
     let unknown_leader = managers.iter().any(|m| m.leader.is_none()) || leaders != 1;
     let (status, allowed, message) = if n == 0 || unknown_state || unknown_leader {
-        (
-            QuorumStatus::Unknown,
-            false,
-            "Manager or leader state is unknown; mutations are blocked".to_string(),
-        )
+        (QuorumStatus::Unknown, false, "Manager or leader state is unknown; mutations are blocked".to_string())
     } else if reachable < maj {
-        (
-            QuorumStatus::Lost,
-            false,
-            format!("Only {reachable} of {n} managers reachable; majority {maj} required. Changes blocked"),
-        )
+        (QuorumStatus::Lost, false, format!("Only {reachable} of {n} managers reachable; majority {maj} required. Changes blocked"))
     } else if reachable == maj {
-        (
-            QuorumStatus::AtRisk,
-            true,
-            format!("{reachable} of {n} managers reachable; losing one more manager loses quorum"),
-        )
+        (QuorumStatus::AtRisk, true, format!("{reachable} of {n} managers reachable; losing one more manager loses quorum"))
     } else {
-        (
-            QuorumStatus::Healthy,
-            true,
-            format!("{reachable} of {n} managers reachable"),
-        )
+        (QuorumStatus::Healthy, true, format!("{reachable} of {n} managers reachable"))
     };
-    QuorumReport {
-        managers: n,
-        majority: maj,
-        reachable,
-        status,
-        mutation_allowed: allowed,
-        message,
-    }
+    QuorumReport { managers: n, majority: maj, reachable, status, mutation_allowed: allowed, message }
 }
 
 // ---------------------------------------------------------------- scaling (SW-03)
@@ -100,21 +77,12 @@ pub enum ScaleError {
     OutOfRange { max: i64 },
 }
 
-pub fn validate_scale(
-    mode: ServiceMode,
-    current_version: i64,
-    expected_version: i64,
-    replicas: i64,
-    max: i64,
-) -> Result<(), ScaleError> {
+pub fn validate_scale(mode: ServiceMode, current_version: i64, expected_version: i64, replicas: i64, max: i64) -> Result<(), ScaleError> {
     if mode == ServiceMode::Global {
         return Err(ScaleError::GlobalService);
     }
     if current_version != expected_version {
-        return Err(ScaleError::StaleVersion {
-            current: current_version,
-            expected: expected_version,
-        });
+        return Err(ScaleError::StaleVersion { current: current_version, expected: expected_version });
     }
     if replicas < 1 || replicas > max {
         return Err(ScaleError::OutOfRange { max });
@@ -221,9 +189,7 @@ fn eval_constraint(c: &str, node: &NodeView) -> ConstraintEval {
         "node.role" => Some(node.role.clone()),
         "node.hostname" => Some(node.hostname.clone()),
         "node.id" => Some(node.node_id.clone()),
-        l if l.starts_with("node.labels.") => {
-            node.labels.get(&l["node.labels.".len()..]).cloned()
-        }
+        l if l.starts_with("node.labels.") => node.labels.get(&l["node.labels.".len()..]).cloned(),
         _ => return ConstraintEval::Unsupported,
     };
     let matched = actual.as_deref() == Some(rhs);
@@ -235,26 +201,16 @@ fn eval_constraint(c: &str, node: &NodeView) -> ConstraintEval {
 }
 
 /// Preview the effect of draining `node_id`.
-pub fn preview_drain(
-    node_id: &str,
-    nodes: &[NodeView],
-    tasks: &[TaskView],
-    stale: bool,
-) -> Result<DrainPreview, DrainError> {
+pub fn preview_drain(node_id: &str, nodes: &[NodeView], tasks: &[TaskView], stale: bool) -> Result<DrainPreview, DrainError> {
     if stale {
         return Err(DrainError::Stale);
     }
-    let target = nodes
-        .iter()
-        .find(|n| n.node_id == node_id)
-        .ok_or(DrainError::UnknownNode)?;
+    let target = nodes.iter().find(|n| n.node_id == node_id).ok_or(DrainError::UnknownNode)?;
     if target.role == "manager" {
         return Err(DrainError::ManagerDrain);
     }
-    let candidates: Vec<&NodeView> = nodes
-        .iter()
-        .filter(|n| n.node_id != node_id && n.availability == "active" && n.state == "ready")
-        .collect();
+    let candidates: Vec<&NodeView> =
+        nodes.iter().filter(|n| n.node_id != node_id && n.availability == "active" && n.state == "ready").collect();
     if nodes.iter().any(|n| n.state == "unknown") {
         return Err(DrainError::UnknownCapacity("a node reports unknown state".into()));
     }
@@ -263,10 +219,7 @@ pub fn preview_drain(
     let mut free: Vec<(String, i64, i64)> = Vec::new();
     for n in &candidates {
         let (Some(cpu), Some(mem)) = (n.nano_cpus, n.memory_bytes) else {
-            return Err(DrainError::UnknownCapacity(format!(
-                "node {} does not report resources",
-                n.hostname
-            )));
+            return Err(DrainError::UnknownCapacity(format!("node {} does not report resources", n.hostname)));
         };
         let used: (i64, i64) = tasks
             .iter()
@@ -276,10 +229,7 @@ pub fn preview_drain(
     }
 
     let mut affected = Vec::new();
-    let moving: Vec<&TaskView> = tasks
-        .iter()
-        .filter(|t| t.node_id.as_deref() == Some(node_id) && t.desired_state == "running")
-        .collect();
+    let moving: Vec<&TaskView> = tasks.iter().filter(|t| t.node_id.as_deref() == Some(node_id) && t.desired_state == "running").collect();
     for t in &moving {
         if t.global {
             // global tasks stop on the drained node; they are not rescheduled elsewhere
@@ -299,9 +249,7 @@ pub fn preview_drain(
                     ConstraintEval::Match => {}
                     ConstraintEval::NoMatch => ok = false,
                     ConstraintEval::Unsupported => {
-                        return Err(DrainError::UnknownCapacity(format!(
-                            "constraint '{c}' cannot be evaluated"
-                        )))
+                        return Err(DrainError::UnknownCapacity(format!("constraint '{c}' cannot be evaluated")))
                     }
                 }
             }
@@ -310,15 +258,11 @@ pub fn preview_drain(
             }
         }
         if eligible.is_empty() {
-            return Err(DrainError::InsufficientCapacity(format!(
-                "task {} of {} has no eligible node",
-                t.task_id, t.service_name
-            )));
+            return Err(DrainError::InsufficientCapacity(format!("task {} of {} has no eligible node", t.task_id, t.service_name)));
         }
         // greedy placement against reservations
-        let slot = free.iter_mut().find(|(id, cpu, mem)| {
-            eligible.contains(id) && *cpu >= t.reserve_nano_cpus && *mem >= t.reserve_memory_bytes
-        });
+        let slot =
+            free.iter_mut().find(|(id, cpu, mem)| eligible.contains(id) && *cpu >= t.reserve_nano_cpus && *mem >= t.reserve_memory_bytes);
         match slot {
             Some(s) => {
                 s.1 -= t.reserve_nano_cpus;
@@ -354,11 +298,7 @@ mod tests {
     use super::*;
 
     fn m(id: &str, reachable: Option<bool>, leader: bool) -> ManagerView {
-        ManagerView {
-            node_id: id.into(),
-            reachable,
-            leader: Some(leader),
-        }
+        ManagerView { node_id: id.into(), reachable, leader: Some(leader) }
     }
 
     #[test]
