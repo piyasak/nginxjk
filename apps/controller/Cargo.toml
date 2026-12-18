@@ -57,3 +57,4 @@ time = "0.3"
 [dev-dependencies]
 tempfile = { workspace = true }
 rustgate-agent = { path = "../agent" }
+rustgate-collector = { path = "../collector" }

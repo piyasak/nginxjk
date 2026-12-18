@@ -153,6 +153,8 @@ impl Proxy {
 // ------------------------------------------------------------------ controller
 
 pub struct Env {
+    /// Self-signed certificate/key for `localhost`, trusted by the controller's webhook client.
+    pub webhook_cert: (String, String),
     pub state: AppState,
     pub base: String,
     pub agent_addr: SocketAddr,
@@ -167,6 +169,9 @@ pub async fn start(profile: &str) -> Option<Env> {
     let key = tmp.path().join("master.key");
     std::fs::write(&key, hex::encode(rand::random::<[u8; 32]>())).unwrap();
     let proxy = start_proxy(tmp.path()).await;
+    let webhook_cert = self_signed(&["localhost"]);
+    let webhook_ca = tmp.path().join("webhook-ca.pem");
+    std::fs::write(&webhook_ca, &webhook_cert.0).unwrap();
     let console_port = free_port();
     let agent_port = free_port();
     let cfg = Config::parse_from([
@@ -191,6 +196,8 @@ pub async fn start(profile: &str) -> Option<Env> {
         "1",
         "--webhook-allowlist",
         "localhost",
+        "--webhook-ca-file",
+        webhook_ca.to_str().unwrap(),
     ]);
     let state = rustgate_controller::build_state(cfg, Arc::new(rustgate_controller::clock::SystemClock)).await.unwrap();
     rustgate_controller::spawn_background(&state);
@@ -206,6 +213,7 @@ pub async fn start(profile: &str) -> Option<Env> {
     });
     let db_name = url.rsplit('/').next().unwrap().to_string();
     Some(Env {
+        webhook_cert,
         state,
         base: format!("http://127.0.0.1:{console_port}"),
         agent_addr: format!("127.0.0.1:{agent_port}").parse().unwrap(),

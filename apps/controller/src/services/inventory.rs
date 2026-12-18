@@ -257,7 +257,7 @@ pub async fn apply(state: &AppState, cluster_id: Uuid, agent_id: Uuid, inv: Inve
         );
         e.cluster_id = Some(cluster_id);
         e.node = Some(m.hostname.clone());
-        soc::emit(state, e).await;
+        soc::emit_labelled(state, e, inv.simulated).await;
     }
     for (service_id, name, p) in port_events {
         let mut e: EventEnvelope = soc::internal_event(
@@ -270,7 +270,7 @@ pub async fn apply(state: &AppState, cluster_id: Uuid, agent_id: Uuid, inv: Inve
         );
         e.cluster_id = Some(cluster_id);
         e.service_id = Some(service_id);
-        soc::emit(state, e).await;
+        soc::emit_labelled(state, e, inv.simulated).await;
     }
     state.publish("inventory", Some(cluster_id.to_string()));
     Ok(())

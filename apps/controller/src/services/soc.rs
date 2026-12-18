@@ -57,6 +57,32 @@ pub async fn ingest(state: &AppState, events: Vec<EventEnvelope>, ctx: IngestCon
                 continue;
             }
             e.cluster_id = Some(forced);
+            // A collector may only reference services of its own cluster.
+            if let Some(sid) = e.service_id {
+                let ok: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM services WHERE id = $1 AND cluster_id = $2")
+                    .bind(sid)
+                    .bind(forced)
+                    .fetch_optional(&state.db)
+                    .await?;
+                if ok.is_none() {
+                    result.rejected.push(RejectedEvent {
+                        index,
+                        reason: "service outside the collector's scope".into(),
+                    });
+                    continue;
+                }
+            }
+        }
+        // Resolve the Swarm service label (untrusted text) to a known service of the cluster.
+        if e.service_id.is_none() {
+            if let (Some(cluster), Some(name)) = (e.cluster_id, e.attributes.get("swarm_service").and_then(Value::as_str)) {
+                let found: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM services WHERE cluster_id = $1 AND name = $2 AND removed_at IS NULL")
+                    .bind(cluster)
+                    .bind(name)
+                    .fetch_optional(&state.db)
+                    .await?;
+                e.service_id = found.map(|f| f.0);
+            }
         }
         match store_and_evaluate(state, e, &ctx).await? {
             Stored::Duplicate => result.duplicates += 1,
@@ -343,7 +369,16 @@ async fn enqueue_notifications(
 
 /// Convenience for controller-generated events (proxy summaries, drift, heartbeats).
 pub async fn emit(state: &AppState, e: EventEnvelope) {
-    if let Err(err) = ingest(state, vec![e], IngestContext::default()).await {
+    emit_labelled(state, e, false).await
+}
+
+/// Emit an internal event derived from simulated (demo) input, labelled as simulated.
+pub async fn emit_labelled(state: &AppState, e: EventEnvelope, simulated: bool) {
+    let ctx = IngestContext {
+        demo: simulated,
+        ..Default::default()
+    };
+    if let Err(err) = ingest(state, vec![e], ctx).await {
         tracing::error!(error = ?err, "failed to ingest internal event");
     }
 }

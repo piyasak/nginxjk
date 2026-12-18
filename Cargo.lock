@@ -3054,6 +3054,22 @@ dependencies = [
 [[package]]
 name = "rustgate-collector"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "reqwest",
+ "rustgate-agent",
+ "rustgate-contracts",
+ "rustgate-rules",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
 
 [[package]]
 name = "rustgate-contracts"
@@ -3094,6 +3110,7 @@ dependencies = [
  "rcgen",
  "reqwest",
  "rustgate-agent",
+ "rustgate-collector",
  "rustgate-contracts",
  "rustgate-domain",
  "rustgate-rules",
