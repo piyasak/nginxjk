@@ -302,7 +302,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Demo profile only: ingest simulated events, labelled `simulated` everywhere. */
+        /**
+         * Demo profile only: ingest simulated events, labelled `simulated` everywhere. An empty
+         *     request runs the built-in scenario against the first simulated cluster, if any.
+         */
         post: operations["demo_events"];
         delete?: never;
         options?: never;
@@ -1222,6 +1225,10 @@ export interface components {
             webhook_id: string;
             webhook_name: string;
         };
+        /** @description Demo request: explicit simulated events, or none for the built-in scenario. */
+        DemoEvents: {
+            events?: components["schemas"]["EventEnvelope"][];
+        };
         DrainPreviewResponse: {
             /** @description True when the drain may be proposed. */
             allowed: boolean;
@@ -1276,16 +1283,6 @@ export interface components {
             simulated: boolean;
             source: string;
             source_id: string;
-        };
-        EventBatch: {
-            /**
-             * Format: int64
-             * @description Collector heartbeat information.
-             */
-            dropped_since_last?: number;
-            events: components["schemas"]["EventEnvelope"][];
-            /** Format: int64 */
-            spool_bytes?: number;
         };
         EventEnvelope: {
             attributes?: unknown;
@@ -2722,7 +2719,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EventBatch"];
+                "application/json": components["schemas"]["DemoEvents"];
             };
         };
         responses: {

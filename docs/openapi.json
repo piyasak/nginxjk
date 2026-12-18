@@ -890,13 +890,13 @@
         "tags": [
           "soc"
         ],
-        "summary": "Demo profile only: ingest simulated events, labelled `simulated` everywhere.",
+        "summary": "Demo profile only: ingest simulated events, labelled `simulated` everywhere. An empty\nrequest runs the built-in scenario against the first simulated cluster, if any.",
         "operationId": "demo_events",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EventBatch"
+                "$ref": "#/components/schemas/DemoEvents"
               }
             }
           },
@@ -3798,6 +3798,18 @@
           }
         }
       },
+      "DemoEvents": {
+        "type": "object",
+        "description": "Demo request: explicit simulated events, or none for the built-in scenario.",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventEnvelope"
+            }
+          }
+        }
+      },
       "DrainPreviewResponse": {
         "type": "object",
         "required": [
@@ -3986,31 +3998,6 @@
           },
           "source_id": {
             "type": "string"
-          }
-        }
-      },
-      "EventBatch": {
-        "type": "object",
-        "required": [
-          "events"
-        ],
-        "properties": {
-          "dropped_since_last": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Collector heartbeat information.",
-            "minimum": 0
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EventEnvelope"
-            }
-          },
-          "spool_bytes": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
           }
         }
       },

@@ -102,7 +102,7 @@ async function addNote() {
     <table>
       <thead><tr><th>Severity</th><th>Title</th><th>Rule</th><th>Status</th></tr></thead>
       <tbody>
-        <tr v-for="a in incident.alerts" :key="a.id"><td><StatusBadge :state="a.severity" /></td><td>{{ a.title }} <SimBadge v-if="a.simulated" /></td><td>{{ a.rule_id }}</td><td>{{ a.status }}</td></tr>
+        <tr v-for="a in incident.alerts" :key="a.id"><td><StatusBadge :state="a.severity" /></td><td>{{ a.title }} <SimBadge :simulated="a.simulated" /></td><td>{{ a.rule_id }}</td><td>{{ a.status }}</td></tr>
         <tr v-if="!incident.alerts.length"><td colspan="4" class="muted">None.</td></tr>
       </tbody>
     </table>

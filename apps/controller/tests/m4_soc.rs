@@ -353,3 +353,28 @@ async fn cfg01_out_of_band_proxy_change_detected() {
     assert_eq!(ov["gateways"][0]["sync_state"], "drift");
     tokio::time::sleep(Duration::from_millis(10)).await;
 }
+
+/// SOC-01 (demo): the built-in scenario raises RUN-01 and AUTH-01 alerts, all labelled
+/// simulated, with secrets redacted from stored evidence; it does not exist outside demo.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn soc01_demo_scenario_is_labelled_and_redacted() {
+    let Some(env) = start("demo").await else { return };
+    let admin = Api::bootstrap(&env).await;
+    let r = admin.post("/api/v1/demo/events", json!({})).await.ok(200);
+    assert_eq!(r.body["accepted"], 13, "{}", r.body);
+    let alerts = admin.get("/api/v1/alerts").await.ok(200).body;
+    let rules: Vec<&str> = alerts.as_array().unwrap().iter().map(|a| a["rule_id"].as_str().unwrap()).collect();
+    assert!(rules.contains(&"RUN-01") && rules.contains(&"AUTH-01"), "{alerts}");
+    assert!(alerts.as_array().unwrap().iter().all(|a| a["simulated"] == true));
+    let run = alerts.as_array().unwrap().iter().find(|a| a["rule_id"] == "RUN-01").unwrap();
+    let detail = admin.get(&format!("/api/v1/alerts/{}", run["id"].as_str().unwrap())).await.ok(200).body;
+    let evidence = detail["evidence"].to_string();
+    assert!(!evidence.contains("demo-not-a-real-secret"), "{evidence}");
+    // Simulated events stay out of default searches outside demo: here demo includes them.
+    let events = admin.get("/api/v1/events?kind=auth.login_failed").await.ok(200).body;
+    assert!(events["items"].as_array().unwrap().iter().all(|e| e["simulated"] == true));
+
+    let Some(pilot) = start("pilot").await else { return };
+    let padmin = Api::bootstrap(&pilot).await;
+    assert_eq!(padmin.post("/api/v1/demo/events", json!({})).await.status, 404);
+}

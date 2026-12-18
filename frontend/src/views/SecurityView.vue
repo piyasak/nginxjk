@@ -113,7 +113,7 @@ async function demoEvents() {
       <tbody>
         <tr v-for="a in alerts" :key="a.id" class="clickable" @click="openAlert(a)">
           <td><StatusBadge :state="a.severity" /></td>
-          <td>{{ a.title }} <SimBadge v-if="a.simulated" /></td>
+          <td>{{ a.title }} <SimBadge :simulated="a.simulated" /></td>
           <td>{{ a.rule_id }} v{{ a.rule_version }}</td>
           <td class="mono">{{ a.entity }}</td>
           <td>{{ a.count }}</td>
@@ -124,7 +124,7 @@ async function demoEvents() {
       </tbody>
     </table>
     <div v-if="alert" class="panel" data-testid="alert-detail">
-      <h2>{{ alert.title }} <SimBadge v-if="alert.simulated" /></h2>
+      <h2>{{ alert.title }} <SimBadge :simulated="alert.simulated" /></h2>
       <div class="small">First seen {{ dt(alert.first_seen) }} · detected {{ dt(alert.detected_at) }}<span v-if="alert.detection_latency_secs != null"> ({{ alert.detection_latency_secs.toFixed(1) }}s after earliest event)</span></div>
       <div v-if="alert.notifications_suppressed" class="small muted">Notifications suppressed.</div>
       <div v-if="can('manage_incidents')" class="row" style="margin: 12px 0">
@@ -161,7 +161,7 @@ async function demoEvents() {
       <thead><tr><th>Observed</th><th>Kind</th><th>Severity</th><th>Source</th><th>Node</th><th>Attributes</th></tr></thead>
       <tbody>
         <tr v-for="e in events" :key="e.id">
-          <td>{{ dt(e.observed_at) }} <SimBadge v-if="e.simulated" /></td><td>{{ e.kind }}</td><td><StatusBadge :state="e.severity" /></td>
+          <td>{{ dt(e.observed_at) }} <SimBadge :simulated="e.simulated" /></td><td>{{ e.kind }}</td><td><StatusBadge :state="e.severity" /></td>
           <td class="small">{{ e.source }}</td><td>{{ e.node ?? '—' }}</td><td><pre>{{ JSON.stringify(e.attributes) }}</pre></td>
         </tr>
         <tr v-if="!events.length"><td colspan="6" class="muted">No events match the filters in the search window.</td></tr>

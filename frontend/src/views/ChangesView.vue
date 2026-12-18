@@ -47,7 +47,7 @@ async function rollback(rev: S['Revision']) {
     <label>Status
       <select v-model="status" @change="load">
         <option value="">all</option>
-        <option v-for="s in ['pending_approval', 'approved', 'queued', 'running', 'succeeded', 'failed', 'rejected']" :key="s" :value="s">{{ s }}</option>
+        <option v-for="s in ['pending_approval', 'approved', 'ready', 'queued', 'succeeded', 'failed', 'partial', 'unknown', 'rejected', 'expired']" :key="s" :value="s">{{ s }}</option>
       </select>
     </label>
   </div>

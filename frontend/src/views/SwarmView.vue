@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, errorText, type S } from '../api/client'
-import { can } from '../session'
+import { can, session } from '../session'
 import { useLive } from '../live'
 import { ago, dt } from '../format'
 import ErrorBanner from '../components/ErrorBanner.vue'
@@ -23,7 +23,7 @@ const drain = ref<{ node: S['Node']; res: S['DrainPreviewResponse'] } | null>(nu
 const token = ref<S['EnrollmentToken'] | null>(null)
 const error = ref<string | null>(null)
 const ops = reactive({ replicas: 1, image: '', tokenKind: 'agent', ttl: 30, managerRef: '' })
-const newCluster = reactive({ name: '', environment: 'development' })
+const newCluster = reactive({ name: '', environment: 'development', simulated: session.me?.profile === 'demo' })
 
 const cluster = computed(() => clusters.value.find((c) => c.id === selected.value) ?? null)
 const quorum = computed(() => (cluster.value?.quorum ?? null) as unknown as Quorum | null)
@@ -55,7 +55,7 @@ useLive(['inventory', 'clusters', 'changes'], load)
 
 async function createCluster() {
   try {
-    await api.post('/api/v1/clusters', { name: newCluster.name, environment: newCluster.environment })
+    await api.post('/api/v1/clusters', { name: newCluster.name, environment: newCluster.environment, simulated: newCluster.simulated })
     newCluster.name = ''
     await load()
   } catch (e) {
@@ -127,16 +127,17 @@ async function approveManager() {
       </select>
     </label>
     <form v-if="can('manage_system')" class="row" @submit.prevent="createCluster">
-      <label>New cluster <input v-model="newCluster.name" required /></label>
-      <label>Environment <select v-model="newCluster.environment"><option>development</option><option>production</option></select></label>
-      <button type="submit" class="secondary">Register</button>
+      <label>New cluster <input v-model="newCluster.name" name="cluster_name" required /></label>
+      <label>Environment <select v-model="newCluster.environment" name="cluster_env"><option>development</option><option>production</option></select></label>
+      <label v-if="session.me?.profile === 'demo'" class="inline"><input v-model="newCluster.simulated" type="checkbox" name="simulated" /> simulated fixture</label>
+      <button type="submit" class="secondary" data-testid="register-cluster">Register</button>
     </form>
   </div>
   <p v-if="!clusters.length" class="muted">No clusters registered. Register one, create an enrollment token and start an agent against a disposable Swarm.</p>
 
   <template v-if="cluster">
     <div class="grid" style="margin-bottom: 16px">
-      <div class="stat"><div class="muted small">Inventory</div><StatusBadge :state="cluster.freshness" /> <SimBadge v-if="cluster.simulated" /><div class="small">synced {{ ago(cluster.last_sync_at) }}</div></div>
+      <div class="stat"><div class="muted small">Inventory</div><StatusBadge :state="cluster.freshness" /> <SimBadge :simulated="cluster.simulated" /><div class="small">synced {{ ago(cluster.last_sync_at) }}</div></div>
       <div class="stat" data-testid="quorum"><div class="muted small">Manager quorum</div><StatusBadge :state="quorum?.status" /><div class="small">{{ quorum?.reachable }}/{{ quorum?.managers }} reachable · {{ quorum?.message }}</div></div>
       <div class="stat"><div class="muted small">Nodes / services</div><div class="value">{{ cluster.nodes }} / {{ cluster.services }}</div></div>
       <div class="stat"><div class="muted small">Agents online</div><div class="value">{{ cluster.agents_online }}</div><div class="small">max replicas {{ cluster.max_replicas }}</div></div>
@@ -154,7 +155,7 @@ async function approveManager() {
         <thead><tr><th>Name</th><th>Image</th><th>Mode</th><th>Tasks</th><th>Update</th><th>Seen</th></tr></thead>
         <tbody>
           <tr v-for="s in services.items" :key="s.id" class="clickable" @click="openService(s.id)">
-            <td>{{ s.name }} <SimBadge v-if="services.simulated" /></td>
+            <td>{{ s.name }} <SimBadge :simulated="services.simulated" /></td>
             <td class="mono">{{ s.image }}</td>
             <td>{{ s.mode }}</td>
             <td>{{ s.running_tasks }}/{{ s.replicas ?? '—' }}</td>
@@ -165,7 +166,7 @@ async function approveManager() {
       </table>
 
       <div v-if="service" class="panel" data-testid="service-detail">
-        <h2>{{ service.name }} <SimBadge v-if="service.simulated" /></h2>
+        <h2>{{ service.name }} <SimBadge :simulated="service.simulated" /></h2>
         <div class="small">spec version {{ service.spec_version }} · previous image <span class="mono">{{ service.previous_image ?? 'none' }}</span></div>
         <div v-if="service.update_message" class="small">{{ service.update_message }}</div>
         <div class="row" style="margin: 12px 0">
@@ -201,7 +202,7 @@ async function approveManager() {
         <thead><tr><th>Hostname</th><th>Role</th><th>State</th><th>Availability</th><th>Tasks</th><th>Engine</th><th></th></tr></thead>
         <tbody>
           <tr v-for="n in nodes.items" :key="n.id">
-            <td>{{ n.hostname }} <span v-if="n.leader" class="badge ok">leader</span> <SimBadge v-if="nodes.simulated" /></td>
+            <td>{{ n.hostname }} <span v-if="n.leader" class="badge ok">leader</span> <SimBadge :simulated="nodes.simulated" /></td>
             <td>{{ n.role }}<span v-if="n.manager_reachability" class="small"> ({{ n.manager_reachability }})</span></td>
             <td><StatusBadge :state="n.state" /></td>
             <td>{{ n.availability }}</td>

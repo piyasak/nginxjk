@@ -1,0 +1,235 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { request as httpRequest } from 'node:http'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { e2e } from '../playwright.config'
+import { ADMIN, APPROVER, VIEWER, asUser, login, nav, waitForJob } from './helpers'
+
+// One ordered journey through the P0 workflows on a fresh stack.
+test.describe.configure({ mode: 'serial' })
+
+const agentBin = resolve(import.meta.dirname, '../../target/debug/rustgate-agent')
+let agent: ChildProcess | null = null
+let agentDir = ''
+
+test.afterAll(() => {
+  agent?.kill()
+  if (agentDir) rmSync(agentDir, { recursive: true, force: true })
+})
+
+// fetch() cannot set Host, so talk HTTP/1.1 to the proxy directly.
+function proxyGet(host: string, path = '/'): Promise<{ status: number; body: string }> {
+  const url = new URL(e2e.proxy)
+  return new Promise((done) => {
+    const req = httpRequest({ hostname: url.hostname, port: url.port, path, headers: { host } }, (res) => {
+      let body = ''
+      res.setEncoding('utf8')
+      res.on('data', (c: string) => (body += c))
+      res.on('end', () => done({ status: res.statusCode ?? 0, body }))
+    })
+    req.on('error', () => done({ status: 0, body: '' }))
+    req.end()
+  })
+}
+
+test('UI-01 bootstrap the first administrator, then the form disappears', async ({ page }) => {
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/login/)
+  await expect(page.getByTestId('demo-banner')).toBeHidden() // banner only after login, from the session profile
+  await page.locator('input[name=username]').fill(ADMIN.username)
+  await page.locator('input[name=display_name]').fill('E2E Admin')
+  await page.locator('input[name=password]').fill(ADMIN.password)
+  await page.getByTestId('bootstrap').click()
+  await expect(page.getByTestId('logout')).toBeVisible()
+  await expect(page.getByTestId('demo-banner')).toBeVisible()
+  await page.getByTestId('logout').click()
+  await expect(page.getByTestId('bootstrap')).toHaveCount(0)
+})
+
+test('AC-01 administrator creates users and approves loopback upstream networks', async ({ page }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Settings')
+  for (const [u, role] of [
+    [APPROVER, 'operator'],
+    [VIEWER, 'viewer'],
+  ] as const) {
+    await page.locator('input[name=new_username]').fill(u.username)
+    await page.locator('input[name=new_display_name]').fill(u.username)
+    await page.locator('input[name=new_password]').fill(u.password)
+    await page.locator('select[name=new_role]').selectOption(role)
+    await page.getByRole('button', { name: 'Create user' }).click()
+    await expect(page.getByTestId('notice')).toHaveText('User created.')
+    await expect(page.getByTestId('users-table').locator('td .mono', { hasText: new RegExp(`^${u.username}$`) })).toBeVisible()
+  }
+  await page.getByTestId('tab-gateway').click()
+  await page.locator('textarea[name=approved_networks]').fill('127.0.0.0/8')
+  await page.getByTestId('save-networks').click()
+  await expect(page.getByTestId('notice')).toContainText('Network settings saved')
+})
+
+test('AC-02 viewer sees health but no route editing or settings', async ({ browser }) => {
+  const { ctx, page } = await asUser(browser, VIEWER)
+  const navBar = page.getByRole('navigation', { name: 'Main' })
+  await expect(navBar.getByRole('link', { name: 'Overview' })).toBeVisible()
+  await expect(navBar.getByRole('link', { name: 'Routes' })).toHaveCount(0)
+  await expect(navBar.getByRole('link', { name: 'Settings' })).toHaveCount(0)
+  // The server enforces it too: the routes API refuses the viewer.
+  const status = await page.evaluate(async () => (await fetch('/api/v1/routes')).status)
+  expect(status).toBe(403)
+  await ctx.close()
+})
+
+test('UI-02/PX-01 create pool and route, simulate, publish and serve real traffic', async ({ page }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Upstreams')
+  await page.locator('input[name=pool_name]').fill('e2e-pool')
+  await page.locator('input[name=targets]').fill(e2e.backendA)
+  await page.getByTestId('save-pool').click()
+  await expect(page.getByTestId('pools-table')).toContainText('e2e-pool')
+  await page.getByTestId('pools-table').getByRole('row', { name: /e2e-pool/ }).getByRole('button', { name: 'Probe' }).click()
+  await expect(page.getByTestId('probe-result')).toContainText(e2e.backendA)
+
+  await nav(page, 'Routes')
+  await page.locator('input[name=host]').fill('shop.e2e.test')
+  await page.locator('select[name=pool_id]').selectOption({ label: 'e2e-pool' })
+  await page.getByTestId('save-route').click()
+  await expect(page.getByTestId('routes-table')).toContainText('shop.e2e.test')
+
+  await page.locator('input[name=sim_host]').fill('shop.e2e.test')
+  await page.locator('input[name=sim_path]').fill('/cart')
+  await page.getByTestId('simulate').click()
+  await expect(page.getByTestId('sim-result')).toContainText(e2e.backendA)
+
+  expect((await proxyGet('shop.e2e.test')).status).not.toBe(200) // nothing is live before publish
+  await page.getByTestId('create-revision').click()
+  await expect(page.getByTestId('revision')).toContainText('valid')
+  await expect(page.getByTestId('diff')).toContainText('shop.e2e.test')
+  await page.getByTestId('propose-publish').click()
+  await expect(page).toHaveURL(/\/changes\//)
+  // Development gateway: no approval required, the requester executes.
+  await page.getByTestId('execute').click()
+  expect(await waitForJob(page)).toBe('succeeded')
+  await expect.poll(async () => (await proxyGet('shop.e2e.test')).body, { timeout: 15_000 }).toContain('fixture backend a')
+})
+
+test('AP-01 production activation needs an independent approver bound to the digest', async ({ page, browser }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Settings')
+  await page.getByTestId('tab-gateway').click()
+  await page.getByTestId('propose-activate').click()
+  await expect(page).toHaveURL(/\/changes\//)
+  const changeUrl = page.url()
+  await expect(page.getByText('another eligible user must approve')).toBeVisible()
+  await expect(page.getByTestId('execute')).toHaveCount(0)
+
+  // An operator may approve route and service changes, but activation is a system change.
+  const { ctx, page: operator } = await asUser(browser, APPROVER)
+  await operator.goto(changeUrl)
+  await expect(operator.getByRole('heading', { level: 1 })).toContainText('ctivat')
+  await expect(operator.getByTestId('approve')).toHaveCount(0)
+  await ctx.close()
+  // Grant the second user administrator so an independent eligible approver exists.
+  await nav(page, 'Settings')
+  const row = page.getByTestId('users-table').getByRole('row', { name: /approver/ })
+  await row.locator('select').first().selectOption('administrator')
+  await row.getByRole('button', { name: 'Add' }).click()
+  await expect(row).toContainText('administrator @ global')
+  const second = await asUser(browser, APPROVER)
+  await second.page.goto(changeUrl)
+  await second.page.getByTestId('approve').click()
+  await expect(second.page.getByTestId('approvals')).toContainText('valid until')
+  await second.ctx.close()
+
+  await page.goto(changeUrl)
+  await page.getByTestId('execute').click()
+  expect(await waitForJob(page)).toBe('succeeded')
+  await nav(page, 'Settings')
+  await page.getByTestId('tab-gateway').click()
+  await expect(page.getByTestId('gateway-env')).toHaveText('production')
+})
+
+test('SW-01 enroll a fixture agent over mTLS, see simulated inventory and scale with approval', async ({ page, browser }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Swarm')
+  await page.locator('input[name=cluster_name]').fill('e2e-swarm')
+  await page.locator('select[name=cluster_env]').selectOption('production')
+  await expect(page.locator('input[name=simulated]')).toBeChecked()
+  await page.getByTestId('register-cluster').click()
+  await page.getByTestId('cluster-select').selectOption({ label: 'e2e-swarm (production)' })
+  await page.getByRole('button', { name: 'Agents & enrollment' }).click()
+  await page.getByTestId('create-token').click()
+  const token = (await page.getByTestId('token').locator('.mono').textContent())!.trim()
+  const ca = await page.getByTestId('token').locator('textarea').inputValue()
+  expect(token).toMatch(/^rge_/)
+
+  agentDir = mkdtempSync(join(tmpdir(), 'rustgate-e2e-agent-'))
+  writeFileSync(join(agentDir, 'token'), token, { mode: 0o600 })
+  writeFileSync(join(agentDir, 'ca.pem'), ca)
+  const common = ['--controller', e2e.agent, '--state-dir', join(agentDir, 'state')]
+  const enroll = spawnSync(agentBin, [...common, 'enroll', '--token-file', join(agentDir, 'token'), '--ca-file', join(agentDir, 'ca.pem'), '--name', 'e2e-agent'], { encoding: 'utf8' })
+  expect(enroll.status, enroll.stderr).toBe(0)
+  // The token is single use.
+  const again = spawnSync(agentBin, ['--controller', e2e.agent, '--state-dir', join(agentDir, 'state2'), 'enroll', '--token-file', join(agentDir, 'token'), '--ca-file', join(agentDir, 'ca.pem'), '--name', 'dup'], { encoding: 'utf8' })
+  expect(again.status).not.toBe(0)
+  agent = spawn(agentBin, [...common, 'run', '--fixture', 'demo', '--inventory-secs', '2', '--poll-secs', '1'], { stdio: 'ignore', env: { ...process.env, RUST_LOG: 'warn' } })
+
+  await page.getByRole('button', { name: 'Services' }).click()
+  await expect(page.getByTestId('services-table')).toContainText('demo_web', { timeout: 20_000 })
+  await expect(page.getByTestId('services-table')).toContainText('simulated')
+  await page.getByTestId('services-table').getByRole('row', { name: /demo_web/ }).click()
+  await page.getByTestId('replicas').fill('3')
+  await page.getByTestId('propose-scale').click()
+  await expect(page).toHaveURL(/\/changes\//)
+  const changeUrl = page.url()
+
+  const { ctx, page: approver } = await asUser(browser, APPROVER)
+  await approver.goto(changeUrl)
+  await approver.getByTestId('approve').click()
+  await expect(approver.getByTestId('approvals')).toContainText('valid until')
+  await ctx.close()
+
+  await page.goto(changeUrl)
+  await page.getByTestId('execute').click()
+  expect(await waitForJob(page)).toBe('succeeded')
+})
+
+test('SOC-01 simulated events raise alerts that are acknowledged and worked as an incident', async ({ page }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Security')
+  await page.getByTestId('demo-events').click()
+  const firstAlert = page.getByTestId('alerts-table').locator('tbody tr.clickable').first()
+  await expect(firstAlert).toBeVisible({ timeout: 20_000 })
+  await expect(firstAlert).toContainText('simulated')
+  await firstAlert.click()
+  await page.getByTestId('ack').click()
+  await expect(page.getByTestId('alert-detail').locator('button', { hasText: 'Acknowledge' })).toHaveCount(0)
+  await page.getByTestId('open-incident').click()
+  await expect(page).toHaveURL(/\/incidents\//)
+  await expect(page.getByTestId('incident-state')).toHaveText('new')
+
+  await page.getByTestId('to-triaged').click()
+  await expect(page.getByTestId('incident-state')).toHaveText('triaged')
+  await page.getByTestId('to-investigating').click()
+  await expect(page.getByTestId('incident-state')).toHaveText('investigating')
+  await page.getByTestId('to-resolved').click()
+  await expect(page.getByRole('alert')).toContainText('reason is required')
+  await page.locator('input[name=reason]').fill('Simulated activity confirmed in demo')
+  await page.getByTestId('to-resolved').click()
+  await expect(page.getByTestId('incident-state')).toHaveText('resolved')
+  await page.locator('textarea[name=note]').fill('token=supersecretvalue123 seen in log')
+  await page.getByRole('button', { name: 'Add note' }).click()
+  const history = page.getByTestId('incident-history')
+  await expect(history).toContainText('investigating → resolved')
+  await expect(history).not.toContainText('supersecretvalue123')
+})
+
+test('AU-01 audit log records allowed and denied actions', async ({ page }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Settings')
+  await page.getByTestId('tab-audit').click()
+  const audit = page.getByTestId('audit-table')
+  await expect(audit).toContainText('changes.execute')
+  await expect(audit).toContainText('denied')
+})

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { api, errorText, qs, type S } from '../api/client'
 import { can } from '../session'
 import { dt } from '../format'
 import ErrorBanner from '../components/ErrorBanner.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
+const router = useRouter()
 const ROLES = ['viewer', 'developer', 'operator', 'analyst', 'administrator']
 type Tab = 'users' | 'gateway' | 'webhooks' | 'audit'
 const tabs: { id: Tab; label: string; perm: string }[] = [
@@ -109,6 +111,17 @@ const saveNetworks = () =>
     'Network settings saved. They apply to the next published revision.',
   )
 
+async function proposeActivate() {
+  if (!gateway.value) return
+  error.value = null
+  try {
+    const ch = await api.post<S['Change']>('/api/v1/changes', { kind: 'activate', gateway_id: gateway.value.id })
+    await router.push(`/changes/${ch.data.id}`)
+  } catch (e) {
+    error.value = errorText(e)
+  }
+}
+
 const createHook = () =>
   run(async () => {
     const r = await api.post<S['Webhook'] & { signing_secret: string }>('/api/v1/webhooks', { ...newHook })
@@ -122,7 +135,7 @@ const retry = (d: S['Delivery']) => run(() => api.post(`/api/v1/deliveries/${d.i
 <template>
   <h1>Settings</h1>
   <ErrorBanner :error="error" />
-  <div v-if="notice" class="notice">{{ notice }}</div>
+  <div v-if="notice" class="notice" data-testid="notice">{{ notice }}</div>
   <div class="tabs">
     <button v-for="t in visibleTabs" :key="t.id" :class="{ active: tab === t.id }" :data-testid="`tab-${t.id}`" @click="tab = t.id; load()">{{ t.label }}</button>
   </div>
@@ -165,7 +178,11 @@ const retry = (d: S['Delivery']) => run(() => api.post(`/api/v1/deliveries/${d.i
   </template>
 
   <div v-if="tab === 'gateway' && gateway" class="panel">
-    <h2>{{ gateway.name }} <StatusBadge :state="gateway.sync_state" /></h2>
+    <h2>{{ gateway.name }} <StatusBadge :state="gateway.sync_state" /> <span class="badge" :class="gateway.environment === 'production' ? 'warn' : 'unknown'" data-testid="gateway-env">{{ gateway.environment }}</span></h2>
+    <div v-if="gateway.environment === 'development' && can('manage_system')" class="notice">
+      This gateway is in development: publishes do not need independent approval.
+      <button class="secondary" data-testid="propose-activate" @click="proposeActivate">Propose production activation</button>
+    </div>
     <p class="muted small">One CIDR per line. Upstream targets must resolve inside approved networks; X-Forwarded-For is only trusted from trusted proxies.</p>
     <form class="stack" data-testid="networks-form" @submit.prevent="saveNetworks">
       <div class="row">

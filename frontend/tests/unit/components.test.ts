@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import StatusBadge from '../../src/components/StatusBadge.vue'
 import DiffList from '../../src/components/DiffList.vue'
 import ErrorBanner from '../../src/components/ErrorBanner.vue'
+import SimBadge from '../../src/components/SimBadge.vue'
 
 describe('StatusBadge', () => {
   it('labels missing state as unknown with an explanation, not healthy', () => {
@@ -41,5 +42,21 @@ describe('ErrorBanner', () => {
   it('is hidden without an error and announced with one', () => {
     expect(mount(ErrorBanner, { props: { error: null } }).find('[role=alert]').exists()).toBe(false)
     expect(mount(ErrorBanner, { props: { error: 'boom' } }).find('[role=alert]').text()).toBe('boom')
+  })
+})
+
+describe('SimBadge', () => {
+  it('labels simulated data and stays hidden for live data', () => {
+    expect(mount(SimBadge, { props: { simulated: true } }).text()).toBe('simulated')
+    expect(mount(SimBadge, { props: { simulated: false } }).text()).toBe('')
+  })
+})
+
+describe('views', () => {
+  it('pass the simulated flag to every SimBadge (a bare v-if never renders)', async () => {
+    const files = import.meta.glob('../../src/views/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    for (const [name, src] of Object.entries(files)) {
+      for (const tag of src.match(/<SimBadge[^>]*>/g) ?? []) expect(tag, name).toContain(':simulated=')
+    }
   })
 })

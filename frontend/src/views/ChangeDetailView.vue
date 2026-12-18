@@ -19,11 +19,13 @@ let execKey = idempotencyKey()
 let timer: ReturnType<typeof setInterval> | null = null
 
 const id = computed(() => String(route.params.id))
-const terminal = computed(() => ['succeeded', 'failed', 'rejected'].includes(change.value?.status ?? ''))
+// Mirrors the server: once queued (a job exists) or rejected, a change is never executed again.
+const terminal = computed(() => !!change.value?.job || ['rejected', 'cancelled', 'succeeded', 'failed'].includes(change.value?.status ?? ''))
+const jobDone = computed(() => ['succeeded', 'failed', 'partial', 'unknown'].includes(change.value?.job?.status ?? ''))
 const payload = computed(() => (change.value?.payload ?? {}) as Record<string, unknown>)
 const validApprovals = computed(() => (change.value?.approvals ?? []).filter((a) => a.digest === change.value?.digest && new Date(a.expires_at) > new Date()))
 const canExecute = computed(
-  () => can('execute_change') && change.value && ['approved', 'pending_approval', 'failed'].includes(change.value.status) && (!change.value.requires_approval || validApprovals.value.length > 0),
+  () => can('execute_change') && change.value && ['ready', 'approved', 'pending_approval', 'expired'].includes(change.value.status) && (!change.value.requires_approval || validApprovals.value.length > 0),
 )
 
 async function load() {
@@ -33,7 +35,7 @@ async function load() {
     if (revId && (!revision.value || revision.value.id !== revId)) {
       revision.value = (await api.get<S['RevisionDetail']>(`/api/v1/revisions/${revId}`)).data
     }
-    if (terminal.value && timer) {
+    if (jobDone.value && timer) {
       clearInterval(timer)
       timer = null
     }
@@ -43,7 +45,7 @@ async function load() {
 }
 onMounted(() => {
   load()
-  timer = setInterval(() => change.value?.job && !terminal.value && load(), 1500)
+  timer = setInterval(() => change.value?.job && !jobDone.value && load(), 1500)
 })
 onBeforeUnmount(() => timer && clearInterval(timer))
 watch(id, () => {

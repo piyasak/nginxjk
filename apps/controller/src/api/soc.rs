@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::Json;
-use rustgate_contracts::events::{EventBatch, IngestResult};
+use rustgate_contracts::events::IngestResult;
 use rustgate_domain::incident::{check_transition, IncidentState};
 use rustgate_domain::roles::{Permission, ResourceScope};
 use serde::{Deserialize, Serialize};
@@ -181,17 +181,79 @@ pub async fn get_event(State(state): State<AppState>, p: Principal, Path(id): Pa
     Ok(Json(e))
 }
 
-/// Demo profile only: ingest simulated events, labelled `simulated` everywhere.
-#[utoipa::path(post, path = "/api/v1/demo/events", tag = "soc", request_body = EventBatch, responses((status = 200, body = IngestResult)))]
-pub async fn demo_events(State(state): State<AppState>, p: Principal, Json(batch): Json<EventBatch>) -> ApiResult<Json<IngestResult>> {
+/// Demo request: explicit simulated events, or none for the built-in scenario.
+#[derive(Deserialize, ToSchema, Default)]
+pub struct DemoEvents {
+    #[serde(default)]
+    pub events: Vec<rustgate_contracts::events::EventEnvelope>,
+}
+
+/// Built-in demo scenario: a shell in a container (RUN-01) and a burst of failed logins
+/// (AUTH-01) from a documentation address. Every event is labelled simulated.
+pub fn demo_scenario(now: chrono::DateTime<chrono::Utc>, cluster_id: Option<Uuid>) -> Vec<rustgate_contracts::events::EventEnvelope> {
+    use rustgate_contracts::events::EventEnvelope;
+    let run = Uuid::new_v4().simple().to_string();
+    let mut out = vec![EventEnvelope {
+        source_id: "demo:scenario".into(),
+        event_id: format!("{run}-shell"),
+        observed_at: now,
+        cluster_id,
+        service_id: None,
+        node: Some("demo-worker-1".into()),
+        route_id: None,
+        request_id: None,
+        kind: "runtime.unexpected_shell".into(),
+        source: "falco".into(),
+        severity: Some("critical".into()),
+        simulated: true,
+        attributes: json!({
+            "rule": "Terminal shell in container",
+            "container_id": "demo0000c1",
+            "container_name": "demo_web.1",
+            "process": "sh",
+            "user": "root",
+            "cmdline": "sh -c export API_TOKEN=demo-not-a-real-secret",
+        }),
+    }];
+    for i in 0..12 {
+        out.push(EventEnvelope {
+            source_id: "demo:scenario".into(),
+            event_id: format!("{run}-auth-{i}"),
+            observed_at: now - chrono::Duration::seconds(60 - i * 4),
+            cluster_id,
+            service_id: None,
+            node: None,
+            route_id: None,
+            request_id: None,
+            kind: "auth.login_failed".into(),
+            source: "audit".into(),
+            severity: Some("medium".into()),
+            simulated: true,
+            attributes: json!({"source_ip": "198.51.100.23", "username": "admin"}),
+        });
+    }
+    out
+}
+
+/// Demo profile only: ingest simulated events, labelled `simulated` everywhere. An empty
+/// request runs the built-in scenario against the first simulated cluster, if any.
+#[utoipa::path(post, path = "/api/v1/demo/events", tag = "soc", request_body = DemoEvents, responses((status = 200, body = IngestResult)))]
+pub async fn demo_events(State(state): State<AppState>, p: Principal, Json(req): Json<DemoEvents>) -> ApiResult<Json<IngestResult>> {
     if !state.cfg.demo() {
         return Err(ApiError::not_found("endpoint"));
     }
     authorize_global(&state, &p, Permission::ManageSystem, "demo.events", "event").await?;
-    if batch.events.len() > rustgate_contracts::events::MAX_BATCH {
+    if req.events.len() > rustgate_contracts::events::MAX_BATCH {
         return Err(ApiError::invalid("events", "batch too large"));
     }
-    Ok(Json(ingest(&state, batch.events, IngestContext { demo: true, ..Default::default() }).await?))
+    let events = if req.events.is_empty() {
+        let cluster: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM clusters WHERE simulated ORDER BY created_at LIMIT 1").fetch_optional(&state.db).await?;
+        demo_scenario(state.clock.now(), cluster.map(|c| c.0))
+    } else {
+        req.events
+    };
+    Ok(Json(ingest(&state, events, IngestContext { demo: true, ..Default::default() }).await?))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
