@@ -175,6 +175,8 @@ pub struct EnrollmentToken {
     /// Shown once. Single use. Only its hash is stored.
     pub token: String,
     pub expires_at: chrono::DateTime<chrono::Utc>,
+    /// Controller CA certificate the agent uses to authenticate the first connection.
+    pub ca_pem: String,
 }
 
 #[utoipa::path(post, path = "/api/v1/clusters/{id}/enrollment-tokens", tag = "swarm", request_body = CreateEnrollmentToken,
@@ -221,6 +223,7 @@ pub async fn create_enrollment_token(
         kind: req.kind,
         token,
         expires_at,
+        ca_pem: state.pki.ca_pem.clone(),
     }))
 }
 

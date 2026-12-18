@@ -470,7 +470,7 @@ async fn run_scale(state: &AppState, job: Uuid, change: &ChangeRow) -> Outcome {
         .unwrap_or((0,));
         let elapsed = (Utc::now() - started).num_seconds();
         set_progress(state, job, json!({"phase": "converging", "desired": replicas, "running": running, "elapsed_secs": elapsed})).await;
-        if running >= replicas {
+        if running == replicas {
             return ok(json!({"phase": "converged", "desired": replicas, "running": running}));
         }
         if elapsed >= state.cfg.convergence_secs {

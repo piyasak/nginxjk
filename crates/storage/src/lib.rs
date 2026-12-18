@@ -35,6 +35,9 @@ pub mod testing {
     /// database server is configured.
     pub async fn fresh_db() -> Option<(PgPool, String)> {
         let Some(url) = admin_url() else {
+            if std::env::var("RUSTGATE_REQUIRE_DB").map(|v| v == "1").unwrap_or(false) {
+                panic!("RUSTGATE_REQUIRE_DB=1 but RUSTGATE_TEST_DATABASE_URL is not set");
+            }
             eprintln!("SKIPPED: RUSTGATE_TEST_DATABASE_URL not set (run `make test`)");
             return None;
         };

@@ -87,6 +87,7 @@ pub async fn backend(name: &str) -> Backend {
 pub struct Proxy {
     child: Child,
     pub http: SocketAddr,
+    pub https: SocketAddr,
     pub admin: SocketAddr,
 }
 
@@ -129,7 +130,7 @@ pub async fn start_proxy(dir: &std::path::Path) -> Proxy {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let p = Proxy { child, http: http_addr, admin };
+    let p = Proxy { child, http: http_addr, https, admin };
     for _ in 0..100 {
         if http().get(format!("http://{admin}/healthz")).send().await.is_ok() {
             return p;
@@ -388,5 +389,36 @@ where
         }
         assert!(tokio::time::Instant::now() < deadline, "condition not met within {secs}s");
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Self-signed certificate (PEM cert, PEM key) for the given hosts.
+pub fn self_signed(hosts: &[&str]) -> (String, String) {
+    let ck = rcgen::generate_simple_self_signed(hosts.iter().map(|h| h.to_string()).collect::<Vec<_>>()).unwrap();
+    (ck.cert.pem(), ck.key_pair.serialize_pem())
+}
+
+impl Api {
+    pub async fn upload_certificate(&self, name: &str, cert: &str, key: &str, hosts: &str, certificate_id: Option<&str>) -> Resp {
+        let mut form = reqwest::multipart::Form::new()
+            .text("name", name.to_string())
+            .text("certificate", cert.to_string())
+            .text("private_key", key.to_string())
+            .text("hosts", hosts.to_string());
+        if let Some(c) = certificate_id {
+            form = form.text("certificate_id", c.to_string());
+        }
+        let resp = http()
+            .post(format!("{}/api/v1/certificates", self.base))
+            .header("cookie", self.cookie.clone().unwrap())
+            .header("x-csrf-token", self.csrf.clone().unwrap())
+            .multipart(form)
+            .send()
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let headers = resp.headers().clone();
+        let body = resp.json().await.unwrap_or(Value::Null);
+        Resp { status, body, headers }
     }
 }

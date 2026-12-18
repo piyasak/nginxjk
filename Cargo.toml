@@ -62,7 +62,7 @@ utoipa-axum = "0.2"
 arc-swap = "1"
 dashmap = "6"
 clap = { version = "4", features = ["derive", "env"] }
-bollard = "0.18"
+bollard = "0.19"
 async-stream = "0.3"
 bytes = "1"
 http = "1"

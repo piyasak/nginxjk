@@ -122,7 +122,9 @@ pub async fn apply(state: &AppState, cluster_id: Uuid, agent_id: Uuid, inv: Inve
                 spec_version = EXCLUDED.spec_version, image = EXCLUDED.image, networks = EXCLUDED.networks, published_ports = EXCLUDED.published_ports,
                 constraints = EXCLUDED.constraints, reserve_nano_cpus = EXCLUDED.reserve_nano_cpus, reserve_memory_bytes = EXCLUDED.reserve_memory_bytes,
                 labels = EXCLUDED.labels, update_state = EXCLUDED.update_state, update_message = EXCLUDED.update_message,
-                previous_image = EXCLUDED.previous_image, running_tasks = EXCLUDED.running_tasks, last_seen_at = EXCLUDED.last_seen_at, removed_at = NULL
+                previous_image = COALESCE(EXCLUDED.previous_image,
+                    CASE WHEN services.image <> EXCLUDED.image THEN services.image ELSE services.previous_image END),
+                running_tasks = EXCLUDED.running_tasks, last_seen_at = EXCLUDED.last_seen_at, removed_at = NULL
              RETURNING id",
         )
         .bind(Uuid::new_v4())

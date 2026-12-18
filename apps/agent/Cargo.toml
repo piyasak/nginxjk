@@ -4,4 +4,30 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rustgate-agent"
+path = "src/main.rs"
+
 [dependencies]
+rustgate-contracts = { workspace = true }
+rustgate-domain = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+async-trait = { workspace = true }
+reqwest = { workspace = true }
+rcgen = { workspace = true }
+clap = { workspace = true }
+bollard = { workspace = true }
+futures = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
