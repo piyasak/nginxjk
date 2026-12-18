@@ -1,0 +1,73 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/controller",
+    "apps/proxy",
+    "apps/agent",
+    "apps/collector",
+    "crates/domain",
+    "crates/contracts",
+    "crates/rules",
+    "crates/storage",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+rustgate-domain = { path = "crates/domain" }
+rustgate-contracts = { path = "crates/contracts" }
+rustgate-rules = { path = "crates/rules" }
+rustgate-storage = { path = "crates/storage" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+base64 = "0.22"
+rand = "0.8"
+ipnet = { version = "2", features = ["serde"] }
+percent-encoding = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+futures = "0.3"
+async-trait = "0.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+axum = { version = "0.8", features = ["macros"] }
+axum-extra = { version = "0.10", features = ["cookie", "typed-header"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "limit"] }
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "macros", "migrate", "ipnetwork"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+rustls-pemfile = "2"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+rcgen = { version = "0.13", features = ["x509-parser", "pem"] }
+x509-parser = "0.16"
+argon2 = "0.5"
+aes-gcm = "0.10"
+utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }
+utoipa-axum = "0.2"
+arc-swap = "1"
+dashmap = "6"
+clap = { version = "4", features = ["derive", "env"] }
+bollard = "0.18"
+async-stream = "0.3"
+bytes = "1"
+http = "1"
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
