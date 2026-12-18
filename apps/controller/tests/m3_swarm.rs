@@ -179,3 +179,57 @@ async fn sw01_pilot_refuses_simulated_inputs() {
     let r = anon.get(format!("https://127.0.0.1:{}/agent/v1/commands", env.agent_addr.port())).send().await.unwrap();
     assert_eq!(r.status().as_u16(), 401);
 }
+
+/// SW-01/SW-02: after 90 s without a sync the cluster is stale, last-known inventory is
+/// retained and writes are blocked; swarm-backed pools reference discovered services only.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sw01_stale_after_90s_retains_inventory_and_blocks_writes_sw02_service_pool() {
+    let Some(env) = start("demo").await else { return };
+    let admin = Api::bootstrap(&env).await;
+    let cluster = admin.post("/api/v1/clusters", json!({"name": "s", "environment": "development", "simulated": true})).await.ok(201).id();
+    let tok = admin.post(&format!("/api/v1/clusters/{cluster}/enrollment-tokens"), json!({"kind": "agent"})).await.ok(201).body;
+    let controller = format!("https://127.0.0.1:{}", env.agent_addr.port());
+    let dir = tempfile::tempdir().unwrap();
+    let id = enroll(&controller, tok["ca_pem"].as_str().unwrap(), tok["token"].as_str().unwrap(), "agent", "a", dir.path()).await.unwrap();
+    let agent = Agent { controller, http: mtls_client(&id).unwrap(), swarm: Arc::new(FixtureSwarm::demo()) };
+    agent.push_inventory().await.unwrap();
+    let web = service(&admin, &cluster, "demo_web").await;
+
+    // Section 9 step 1: an analyst can read inventory but receives 403 on scale.
+    let analyst = admin.create_user(&env, "ana", "analyst").await;
+    let denied = analyst
+        .post("/api/v1/changes", json!({"kind": "scale", "service_id": web["id"], "replicas": 3, "expected_version": web["spec_version"]}))
+        .await;
+    assert_eq!(denied.status, 403, "{}", denied.body);
+
+    // SW-02: a swarm pool needs a discovered service and a port.
+    let missing = admin.post("/api/v1/pools", json!({"name": "x", "kind": "swarm", "service_port": 8080})).await;
+    assert_eq!(missing.status, 422);
+    let unknown =
+        admin.post("/api/v1/pools", json!({"name": "x", "kind": "swarm", "service_id": uuid::Uuid::new_v4(), "service_port": 8080})).await;
+    assert_eq!(unknown.status, 422);
+    let pool =
+        admin.post("/api/v1/pools", json!({"name": "web", "kind": "swarm", "service_id": web["id"], "service_port": 8080})).await.ok(201);
+    assert_eq!(pool.body["service_id"], web["id"]);
+    assert_eq!(pool.body["endpoint_mode"], "vip");
+
+    // Age the last successful sync past the 90 s threshold.
+    sqlx::query("UPDATE clusters SET last_sync_at = now() - interval '91 seconds' WHERE id = $1::uuid")
+        .bind(&cluster)
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+    let c = admin.get(&format!("/api/v1/clusters/{cluster}")).await.ok(200).body;
+    assert_eq!(c["freshness"], "stale", "{c}");
+    let services = admin.get(&format!("/api/v1/clusters/{cluster}/services")).await.ok(200).body;
+    assert_eq!(services["freshness"], "stale");
+    assert!(!services["items"].as_array().unwrap().is_empty(), "last-known inventory is retained");
+    let blocked = admin
+        .post("/api/v1/changes", json!({"kind": "scale", "service_id": web["id"], "replicas": 3, "expected_version": web["spec_version"]}))
+        .await;
+    assert_eq!(blocked.status, 409, "{}", blocked.body);
+    assert_eq!(blocked.body["code"], "inventory_stale");
+    // A fresh sync lifts the block.
+    agent.push_inventory().await.unwrap();
+    assert_eq!(admin.get(&format!("/api/v1/clusters/{cluster}")).await.ok(200).body["freshness"], "fresh");
+}

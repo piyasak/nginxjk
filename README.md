@@ -1,0 +1,101 @@
+# RustGate
+
+RustGate is a self-hosted gateway and operations console for a small Docker Swarm estate.
+It has four parts:
+
+- a Pingora reverse proxy, which serves the published routes
+- a controller with a REST API, PostgreSQL storage and a Vue console
+- a manager-side Swarm agent that connects over mutual TLS
+- a Falco telemetry collector
+
+`RustGate-PRD.md` is the product contract (P0). `docs/STATUS.md` records progress and evidence. `docs/test-matrix.md` maps every requirement to its tests.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `apps/controller` | REST API (`/api/v1`, OpenAPI in `docs/openapi.json`), console host, jobs, SOC pipeline, agent mTLS listener |
+| `apps/proxy` | Pingora data plane with a private admin API for verified snapshot activation |
+| `apps/agent` | Swarm agent: the real Docker adapter (explicit endpoint only) and a separate, always-simulated fixture adapter |
+| `apps/collector` | Falco JSON follower with a bounded disk spool |
+| `crates/domain` | Routing, policy, approvals, quorum/drain, redaction and RBAC rules (pure, unit-tested) |
+| `crates/contracts`, `crates/rules`, `crates/storage` | Wire types, detection rules, PostgreSQL pool and migrations |
+| `frontend` | Vue 3 + TypeScript console. API types are generated from the OpenAPI document |
+| `migrations` | SQL migrations, applied automatically at controller start |
+| `deploy`, `Dockerfile` | Compose deployment and multi-target image build |
+| `scripts` | Local stack, demo seed, secrets, restore drill, opt-in live Swarm test |
+
+## Prerequisites
+
+- Rust stable (1.97 tested; `rust-toolchain.toml`), plus a C toolchain, cmake, pkg-config and libssl-dev for Pingora
+- Node.js 22 LTS and npm
+- PostgreSQL 16 server binaries (`initdb`, `pg_ctl`). `scripts/pg-local.sh` runs a disposable instance in `.data/pg` on 127.0.0.1:55432
+- python3 and openssl, used by the scripts
+- Docker with Compose v2, only for the `compose-*` targets. Nothing else connects to Docker.
+
+Linux x86_64 is tested. macOS should work for local runs, but this has not been verified. Windows is not supported.
+
+`make prereqs` checks that the tools are present.
+
+## Quick start
+
+```bash
+make demo
+```
+
+`make demo` builds everything and starts a labelled demo stack without Docker, using PostgreSQL, the proxy, the controller and two fixture backends. It also seeds an admin, a draft route and a simulated Swarm agent. Then:
+
+1. Open http://127.0.0.1:8088. The user is `admin`, and the password is in `.data/demo/admin-password`.
+2. Publish the seeded route `demo.localhost` from the **Routes** page.
+3. Request the route through the proxy:
+
+```bash
+curl -H 'Host: demo.localhost' http://127.0.0.1:18080/
+```
+
+For a pilot-profile stack with no fixtures, where you create the first administrator in the browser, run:
+
+```bash
+make dev
+```
+
+With Docker Compose:
+
+```bash
+make compose-up
+```
+
+```bash
+docker compose -f deploy/compose.yaml exec -T controller rustgate-controller bootstrap-admin --username admin < my-password-file
+```
+
+The bootstrap endpoint accepts only loopback connections, so with Compose the first administrator is created from inside the controller container. `make compose-demo` adds the fixture backends and the fixture agent. Settings are described in `.env.example`.
+
+## Make targets
+
+| Target | What it does |
+|---|---|
+| `make test` | All Rust unit, API and integration tests against a disposable PostgreSQL (fails if the database is missing rather than skipping), the scaled quality gates and frontend unit tests |
+| `make lint` | `cargo fmt --check`, `clippy -D warnings`, `vue-tsc`, eslint |
+| `make e2e` | Playwright browser workflows against a fresh local stack on ports 28080–29180 |
+| `make qg-full` | Section 7 quality gates at full PRD sizes (about 12 minutes) |
+| `make restore-drill` | Backup, isolated restore, verification and rollback |
+| `make check-openapi` | Fails when `docs/openapi.json` or the generated TypeScript types are stale |
+| `make test-swarm` | Opt-in live Swarm test. It refuses to run unless it is pointed at a disposable lab cluster (see `scripts/test-swarm.sh`) |
+| `make down` | Stops the local PostgreSQL |
+
+CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the restore drill with no secrets.
+
+## Profiles
+
+- **pilot**, the default: real inputs only. Simulated inventory and simulated events are rejected on every ingestion endpoint.
+- **demo**: fixture inputs are accepted and labelled `simulated` in storage, in the API and in every console view. A banner marks the whole console as demo. Never expose a demo controller to production systems.
+
+## Documentation
+
+- `docs/operations.md`: operator guide, configuration, migrations, backup and restore, upgrades
+- `docs/threat-model.md`: assets, trust boundaries, threats and mitigations, residual risk
+- `docs/test-matrix.md`: requirement → test, with live versus fixture evidence marked
+- `docs/pilot-report.md`: section 7 measurements, the restore drill and known limitations
+- `docs/decisions.md`: design decisions and assumptions
+- `docs/STATUS.md`: milestone log and the commands that were run

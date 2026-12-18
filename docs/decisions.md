@@ -16,3 +16,39 @@ post-quantum key exchange. The agent mTLS listener and clients use ring explicit
 in the build image. The channel is private (controller ↔ enrolled agents), uses TLS 1.2+
 with certificate pinning to the internal CA. Revisit by enabling `aws-lc-rs` when the
 build image carries cmake and a C compiler.
+
+## D-009 Bollard 0.19 for the real Swarm adapter
+
+Bollard 0.18 lacks the node, task and swarm endpoints the agent needs, so 0.19 is used, with its `query_parameters` builders. `BollardDate` is a string without the `time` feature and is parsed as RFC 3339. The Docker `Service` model does not carry `PreviousSpec` in a form the agent uses, so the controller derives `previous_image` from the inventory history (`COALESCE`/`CASE` in `services/inventory.rs`).
+
+## D-010 Enrollment CA distribution
+
+The enrollment-token response includes the controller CA (`ca_pem`), shown once with the token. The agent pins that CA for enrollment, so there is no trust on first use. The client verifier also allows unauthenticated TLS for `/agent/v1/enroll` only. Every other agent endpoint requires a client certificate, which is checked against the database (fingerprint, `revoked_at IS NULL`) on each request, so revocation is immediate.
+
+## D-011 Clippy type-complexity threshold
+
+`clippy.toml` sets `type-complexity-threshold = 800`, so sqlx row tuples (`query_as` into tuples) don't need ad-hoc structs. All other lints run at default levels with `-D warnings`.
+
+## D-012 Gateway environment and activation
+
+A gateway is created in `development`, where publishing needs no independent approval. Moving it to `production` is an `activate` change that a second administrator must approve. The environment is deliberately not a start-up setting, because one would silently override that approved change.
+
+## D-013 Health and bootstrap subcommands
+
+Runtime images are slim and have no curl or python. `rustgate-controller healthcheck` and `rustgate-proxy healthcheck` probe `/readyz` and `/healthz` with a plain HTTP/1.0 GET. First-admin bootstrap stays loopback-only. For container deployments, `rustgate-controller bootstrap-admin` calls the same endpoint from inside the controller's network namespace (`docker compose exec`), so the endpoint isn't opened to remote callers.
+
+## D-014 Demo scenario endpoint
+
+`POST /api/v1/demo/events` exists only in the demo profile and requires `manage_system`. With an empty body it ingests a built-in scenario: one RUN-01 shell event and 12 AUTH-01 login failures from 198.51.100.23, a documentation address. Every event is labelled simulated. Real ingestion endpoints keep rejecting simulated input.
+
+## D-015 Local stack without Docker
+
+`scripts/local-stack.sh` runs the whole stack from built binaries, with fixture backends served by `python3 -m http.server`. `make dev`, `make demo` and the Playwright suite use it, on separate state directories, databases and ports. This keeps "no automatic Docker connection" true for every default developer workflow. Compose is used only through the explicit `compose-*` targets.
+
+## D-016 Quality-gate scaling
+
+Section 7 targets are proposals to be measured. Tests run scaled sizes in `make test`, so CI stays fast, and the PRD sizes run with `RUSTGATE_QG_FULL=1` (`make qg-full`). Alert latency is measured from event receipt to evidence persistence. Rule evaluation is synchronous with ingest, and webhook delivery is excluded.
+
+## D-017 Frontend toolchain
+
+TypeScript 5.9 rather than 7, because typescript-eslint requires TypeScript < 6.1. `@playwright/test` 1.63 matches the Chromium preinstalled in the build environment. npm audit reports moderate findings in development-only transitive dependencies (glob/minimatch via `@vue/test-utils` → js-beautify). They are not shipped in the bundle and have been left as they are.

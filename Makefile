@@ -27,10 +27,10 @@ build: frontend/node_modules ## Build all binaries and the console
 	cd frontend && npm run build
 
 dev: build ## Run the pilot-profile stack locally (no Docker) on 127.0.0.1:8088
-	scripts/local-stack.sh --profile pilot
+	RUSTGATE_STACK_DIR=.data/dev RUSTGATE_STACK_DB=rustgate_dev scripts/local-stack.sh --profile pilot
 
 demo: build ## Run the labelled demo stack locally with a fixture agent and seed data
-	scripts/local-stack.sh --fresh --profile demo --seed
+	RUSTGATE_STACK_DIR=.data/demo RUSTGATE_STACK_DB=rustgate_demo scripts/local-stack.sh --fresh --profile demo --seed
 
 test: test-rust test-frontend ## All unit, API and integration tests (starts local PostgreSQL)
 
