@@ -7,3 +7,12 @@
 5. **Health start state.** New targets start healthy and are removed after 3 consecutive failed probes (PRD PX-02 wording). Probes treat 2xx/3xx as success and never follow redirects.
 6. **Retries.** The proxy never retries automatically (connection failures return 502); this trivially satisfies "never replay a non-idempotent request".
 7. **Encoded paths.** Encoded `/`, `\`, `.`, `%`, control bytes, `.`/`..` segments and empty interior segments (`//`) are rejected with 400 before matching.
+
+## D-008 rustls crypto provider for the agent channel
+
+rustls 0.23.48 deprecated `crypto::ring::default_provider()` because ring has no
+post-quantum key exchange. The agent mTLS listener and clients use ring explicitly
+(`#[allow(deprecated)]` at one call site each) to avoid the aws-lc-rs C/cmake toolchain
+in the build image. The channel is private (controller ↔ enrolled agents), uses TLS 1.2+
+with certificate pinning to the internal CA. Revisit by enabling `aws-lc-rs` when the
+build image carries cmake and a C compiler.

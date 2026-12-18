@@ -42,6 +42,9 @@ pub struct NodeInfo {
     #[serde(default)]
     pub labels: std::collections::BTreeMap<String, String>,
     pub engine_version: Option<String>,
+    /// Node address as reported by the manager (used for published endpoints).
+    #[serde(default)]
+    pub address: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
