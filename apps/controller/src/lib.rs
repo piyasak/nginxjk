@@ -81,8 +81,21 @@ pub async fn build_state(cfg: Config, clock: Arc<dyn Clock>) -> anyhow::Result<A
 /// Console router: REST API plus built frontend assets.
 pub fn console_app(state: AppState) -> Router {
     let static_dir = state.cfg.static_dir.clone();
+    let db = state.db.clone();
     let (api, _) = api::router(state);
-    let mut app = api;
+    // Liveness answers while the process serves; readiness also requires the database.
+    let mut app = api.route("/healthz", axum::routing::get(|| async { "ok" })).route(
+        "/readyz",
+        axum::routing::get(move || {
+            let db = db.clone();
+            async move {
+                match sqlx::query("SELECT 1").execute(&db).await {
+                    Ok(_) => (axum::http::StatusCode::OK, "ready"),
+                    Err(_) => (axum::http::StatusCode::SERVICE_UNAVAILABLE, "database unavailable"),
+                }
+            }
+        }),
+    );
     if let Some(dir) = static_dir {
         let index = dir.join("index.html");
         app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));

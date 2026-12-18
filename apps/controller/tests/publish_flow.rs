@@ -138,3 +138,17 @@ async fn px06_execute_is_idempotent() {
     assert_eq!(reuse.status, 409, "{}", reuse.body);
     assert_eq!(reuse.body["code"], "idempotency_key_reused");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ops01_liveness_and_readiness_endpoints() {
+    let Some(env) = common::start("pilot").await else { return };
+    let c = common::http();
+    let live = c.get(format!("{}/healthz", env.base)).send().await.unwrap();
+    assert_eq!(live.status(), 200);
+    let ready = c.get(format!("{}/readyz", env.base)).send().await.unwrap();
+    assert_eq!(ready.status(), 200);
+    assert_eq!(ready.text().await.unwrap(), "ready");
+    // Health endpoints carry the same security headers as the API.
+    let live = c.get(format!("{}/healthz", env.base)).send().await.unwrap();
+    assert!(live.headers().contains_key("x-content-type-options"));
+}
