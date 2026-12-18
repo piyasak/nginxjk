@@ -9,6 +9,7 @@ members = [
     "crates/contracts",
     "crates/rules",
     "crates/storage",
+    "crates/nginx-import",
 ]
 
 [workspace.package]
@@ -22,6 +23,7 @@ rustgate-domain = { path = "crates/domain" }
 rustgate-contracts = { path = "crates/contracts" }
 rustgate-rules = { path = "crates/rules" }
 rustgate-storage = { path = "crates/storage" }
+rustgate-nginx-import = { path = "crates/nginx-import" }
 
 anyhow = "1"
 thiserror = "2"

@@ -10,6 +10,7 @@ const nav = computed(() =>
     { to: '/routes', label: 'Routes', show: can('view_routes') },
     { to: '/upstreams', label: 'Upstreams', show: can('view_routes') },
     { to: '/certificates', label: 'Certificates', show: can('view_routes') },
+    { to: '/import', label: 'Import nginx', show: can('save_route_draft') },
     { to: '/changes', label: 'Changes', show: can('view_routes') || can('view_inventory') },
     { to: '/swarm', label: 'Swarm', show: can('view_inventory') },
     { to: '/security', label: 'Security', show: can('read_events') },

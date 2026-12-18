@@ -52,3 +52,15 @@ Section 7 targets are proposals to be measured. Tests run scaled sizes in `make 
 ## D-017 Frontend toolchain
 
 TypeScript 5.9 rather than 7, because typescript-eslint requires TypeScript < 6.1. `@playwright/test` 1.63 matches the Chromium preinstalled in the build environment. npm audit reports moderate findings in development-only transitive dependencies (glob/minimatch via `@vue/test-utils` → js-beautify). They are not shipped in the bundle and have been left as they are.
+
+## D-018 nginx import (addition beyond P0)
+
+Requested after the P0 milestones. The parser is a separate pure crate (`crates/nginx-import`), with no I/O: it never reads `include`d files or certificate files, and never resolves names, because the input is untrusted text. Analysis and apply are separate calls. Apply re-parses the text server-side and requires the digest the user reviewed, so a client can't submit an altered plan. It creates drafts only, in one transaction, so publishing keeps every existing guard: validation, approved networks, approval and the audited job.
+
+Mapping choices:
+- One route per `server_name` × `location`. RustGate routes need an exact host, so regex and wildcard names are reported, not guessed.
+- Pools are deduplicated by targets plus pool-level settings. Timeouts and body size live on the pool in RustGate, so locations with different values get pool variants (`name-2`).
+- nginx `allow`/`deny` is first-match, and RustGate policies are deny-wins. Overlaps where nginx would allow first are flagged as *Behaves differently*.
+- `limit_req` rates in r/m round up to r/s. A missing burst becomes the rate.
+- An HTTP server that only redirects to HTTPS folds into Force HTTPS. Apply sets it only when a certificate is attached, so clients aren't sent to a host that can't serve TLS yet.
+- `proxy_read_timeout` becomes the response-header timeout (and the WebSocket idle timeout), which is approximate: nginx measures time between reads.

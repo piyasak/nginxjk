@@ -1,0 +1,15 @@
+[package]
+name = "rustgate-nginx-import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustgate-domain = { workspace = true }
+rustgate-contracts = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+ipnet = { workspace = true }
+utoipa = { workspace = true }

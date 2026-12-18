@@ -233,6 +233,56 @@ test('SOC-01 simulated events raise alerts that are acknowledged and worked as a
   await expect(page.getByTestId('ttr')).toContainText('1 resolved')
 })
 
+test('IM-01 import an nginx file: in-to-out map, SSL, other settings, create drafts', async ({ page }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Import nginx')
+  const conf = [
+    `upstream shop_api { server ${e2e.backendA}; server ${e2e.backendB} backup; }`,
+    'server { listen 80; server_name shop.import.test; return 301 https://$host$request_uri; }',
+    'server {',
+    '  listen 443 ssl; server_name shop.import.test;',
+    '  ssl_certificate /etc/ssl/shop.pem; ssl_certificate_key /etc/ssl/shop.key; ssl_protocols TLSv1.2 TLSv1.3;',
+    '  location / { proxy_pass http://shop_api; add_header X-Frame-Options DENY; }',
+    `  location /static/ { proxy_pass http://${e2e.backendB}/; }`,
+    '  location ~ \\.php$ { fastcgi_pass unix:/run/php.sock; }',
+    '}',
+  ].join('\n')
+  await page.getByTestId('import-file').setInputFiles({ name: 'shop.conf', mimeType: 'text/plain', buffer: Buffer.from(conf) })
+  await expect(page.getByTestId('import-text')).toHaveValue(/shop_api/)
+  await page.getByTestId('analyze').click()
+  await expect(page.getByTestId('import-summary')).toContainText('Routes found3')
+  const rows = page.getByTestId('map-row')
+  await expect(rows).toHaveCount(3)
+  // in → route → out, with the redirect folded into Force HTTPS and the backup target left out
+  await expect(rows.nth(0)).toContainText('location /')
+  await expect(rows.nth(0)).toContainText('shop.import.test/')
+  await expect(rows.nth(0)).toContainText('Force HTTPS')
+  await expect(rows.nth(0)).toContainText('certificate needed')
+  await expect(rows.nth(0)).toContainText(e2e.backendA)
+  await expect(rows.nth(0)).not.toContainText(e2e.backendB)
+  await expect(rows.nth(1)).toContainText('strip prefix')
+  await expect(rows.nth(2)).toContainText("Can't import")
+  await expect(rows.nth(2).locator('input[type=checkbox]')).toBeDisabled()
+  await expect(page.getByText('HTTP → HTTPS redirect')).toBeVisible()
+
+  await page.getByTestId('tab-tls').click()
+  await expect(page.getByTestId('tls-table')).toContainText('/etc/ssl/shop.pem')
+  await expect(page.getByTestId('tls-table')).toContainText('Upload needed')
+  await page.getByTestId('tab-other').click()
+  await expect(page.getByTestId('other-table')).toContainText('add_header')
+  await expect(page.getByTestId('other-table')).toContainText('Not migrated')
+
+  await page.getByTestId('tab-create').click()
+  await page.getByTestId('apply-import').click()
+  await expect(page.getByTestId('notice')).toContainText('Created 2 route draft(s)')
+  // the same rows now conflict with the drafts just created
+  await expect(page.getByTestId('map-row').nth(0)).toContainText('already exists')
+
+  await nav(page, 'Routes')
+  await expect(page.getByTestId('routes-table')).toContainText('shop.import.test')
+  await expect(page.getByTestId('routes-table')).toContainText('/static')
+})
+
 test('AU-01 audit log records allowed and denied actions', async ({ page }) => {
   await login(page, ADMIN)
   await nav(page, 'Settings')

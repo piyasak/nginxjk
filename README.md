@@ -8,6 +8,8 @@ It has four parts:
 - a manager-side Swarm agent that connects over mutual TLS
 - a Falco telemetry collector
 
+The console can also import an existing nginx reverse-proxy configuration (**Import nginx**). It shows each site and location mapped from inbound request to outbound pool, with SSL and other settings, and creates the result as drafts. This is an addition beyond P0; see `docs/operations.md` §4a.
+
 `RustGate-PRD.md` is the product contract (P0). `docs/STATUS.md` records progress and evidence. `docs/test-matrix.md` maps every requirement to its tests.
 
 ## Layout
@@ -93,9 +95,11 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 
 ## Documentation
 
-- `docs/operations.md`: operator guide, configuration, migrations, backup and restore, upgrades
+- `docs/operations.md`: operator guide, nginx import (§4a), configuration, migrations, backup and restore, upgrades
 - `docs/threat-model.md`: assets, trust boundaries, threats and mitigations, residual risk
 - `docs/test-matrix.md`: requirement → test, with live versus fixture evidence marked
 - `docs/pilot-report.md`: section 7 measurements, the restore drill and known limitations
 - `docs/decisions.md`: design decisions and assumptions
+- `docs/user-journey.md` and `docs/user-journey.html`: first-time-use journey and UI map
+- `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
 - `docs/STATUS.md`: milestone log and the commands that were run

@@ -58,7 +58,13 @@ pub struct PolicyInput {
     pub archived: Option<bool>,
 }
 
-fn validate(name: &str, allow: &[String], deny: &[String], rate: Option<i32>, burst: Option<i32>) -> ApiResult<(Vec<String>, Vec<String>)> {
+pub(crate) fn validate(
+    name: &str,
+    allow: &[String],
+    deny: &[String],
+    rate: Option<i32>,
+    burst: Option<i32>,
+) -> ApiResult<(Vec<String>, Vec<String>)> {
     let mut errors = vec![];
     if name.trim().is_empty() {
         errors.push(FieldError { field: "name".into(), message: "required".into() });

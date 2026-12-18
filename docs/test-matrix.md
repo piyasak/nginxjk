@@ -74,6 +74,7 @@ Test locations: `apps/proxy/tests/{proxy_path,tls_ws}.rs`, `apps/controller/test
 | Sessions, CSRF, throttling | `ac03_…`, unit `argon2id_roundtrip`, `tokens_are_random` |
 | Audit trail | `ac01_…`, `soc04_…` (append-only), e2e `AU-01` |
 | Health endpoints | `ops01_liveness_and_readiness_endpoints` |
+| IM-01 nginx import (beyond P0) | `rustgate-nginx-import`: 4 parser tests (limits, quotes, line numbers) and 11 `im01_…` analysis tests on `tests/fixtures/nginx/site.conf`; `im01_nginx_import_creates_drafts_that_publish_and_serve` (live-local: viewer 403, line-numbered errors, approved-network and certificate context, digest and blocked-row refusals, atomic apply, publish, real traffic with prefix stripped, audit without secrets); unit `ImportView` (4); e2e `IM-01` (upload, map, SSL, other, create drafts) |
 | Section 7: proxy continuity | `qg_proxy_continuity_through_updates_and_controller_stop` (scaled; `make qg-full` runs the full sizes) |
 | Section 7: alerting | `qg_alerting_latency_and_replay_dedupe` (scaled; full sizes via `make qg-full`) |
 | Section 7: recovery | `scripts/restore-drill.py` (`make restore-drill`) |

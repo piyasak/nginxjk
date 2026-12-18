@@ -1266,6 +1266,96 @@
         }
       }
     },
+    "/api/v1/imports/nginx/analyze": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "operationId": "analyze_nginx",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeNginx"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/nginx/apply": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "operationId": "apply_nginx",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyNginx"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incidents": {
       "get": {
         "tags": [
@@ -2907,6 +2997,89 @@
           }
         ]
       },
+      "AnalyzeNginx": {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "type": "string",
+            "description": "nginx configuration text (at most 1 MiB). Not stored."
+          },
+          "gateway_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ApplyNginx": {
+        "type": "object",
+        "required": [
+          "config",
+          "digest",
+          "mappings"
+        ],
+        "properties": {
+          "config": {
+            "type": "string",
+            "description": "The same configuration text that was analyzed."
+          },
+          "digest": {
+            "type": "string",
+            "description": "`digest` from the analysis the user reviewed."
+          },
+          "gateway_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Mapping keys to create routes for."
+          }
+        }
+      },
+      "ApplyResult": {
+        "type": "object",
+        "required": [
+          "digest",
+          "routes",
+          "pools",
+          "policies"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatedRef"
+            }
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatedRef"
+            }
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatedRoute"
+            }
+          }
+        }
+      },
       "ApprovalView": {
         "type": "object",
         "required": [
@@ -3731,6 +3904,46 @@
           }
         }
       },
+      "CreatedRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CreatedRoute": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "host",
+          "prefix"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          }
+        }
+      },
       "Delivery": {
         "type": "object",
         "required": [
@@ -3850,6 +4063,16 @@
             "type": "string"
           }
         }
+      },
+      "Effect": {
+        "type": "string",
+        "description": "What happens to a directive in RustGate.",
+        "enum": [
+          "migrated",
+          "approximated",
+          "automatic",
+          "not_migrated"
+        ]
       },
       "EnrollmentToken": {
         "type": "object",
@@ -4440,6 +4663,87 @@
           }
         }
       },
+      "ImportPlan": {
+        "type": "object",
+        "required": [
+          "digest",
+          "summary",
+          "servers",
+          "pools",
+          "policies",
+          "global"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the uploaded text, so an apply can be tied to what was reviewed."
+          },
+          "global": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Setting"
+            },
+            "description": "Main, events and http-level directives outside server blocks."
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPlan"
+            }
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolPlan"
+            }
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerPlan"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        }
+      },
+      "Inbound": {
+        "type": "object",
+        "required": [
+          "scheme",
+          "ports",
+          "server_name",
+          "location",
+          "match_kind"
+        ],
+        "properties": {
+          "location": {
+            "type": "string",
+            "description": "location argument as written, e.g. `/api/` or `= /health`."
+          },
+          "match_kind": {
+            "type": "string",
+            "description": "`prefix`, `exact`, `regex` or `named`."
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "scheme": {
+            "type": "string",
+            "description": "`http`, `https` or `http+https`."
+          },
+          "server_name": {
+            "type": "string",
+            "description": "server_name entry as written."
+          }
+        }
+      },
       "Incident": {
         "type": "object",
         "required": [
@@ -4722,6 +5026,27 @@
           }
         }
       },
+      "Listen": {
+        "type": "object",
+        "required": [
+          "raw",
+          "port",
+          "ssl"
+        ],
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "raw": {
+            "type": "string"
+          },
+          "ssl": {
+            "type": "boolean"
+          }
+        }
+      },
       "Listing_Node": {
         "type": "object",
         "required": [
@@ -4963,6 +5288,83 @@
           }
         }
       },
+      "Mapping": {
+        "type": "object",
+        "required": [
+          "key",
+          "server_line",
+          "line",
+          "inbound",
+          "route",
+          "settings",
+          "blockers",
+          "warnings",
+          "status"
+        ],
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inbound": {
+            "$ref": "#/components/schemas/Inbound"
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable key: `server line:location line:host`."
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "outbound": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Outbound"
+              }
+            ]
+          },
+          "route": {
+            "$ref": "#/components/schemas/RouteDraft"
+          },
+          "server_line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Setting"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "tls": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TlsInfo"
+              }
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Me": {
         "type": "object",
         "required": [
@@ -5124,6 +5526,43 @@
           },
           "state": {
             "type": "string"
+          }
+        }
+      },
+      "Outbound": {
+        "type": "object",
+        "required": [
+          "proxy_pass",
+          "scheme",
+          "targets"
+        ],
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URI part of proxy_pass, if any."
+          },
+          "proxy_pass": {
+            "type": "string",
+            "description": "proxy_pass argument as written."
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "upstream": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "nginx upstream block name, when proxy_pass names one."
           }
         }
       },
@@ -5687,6 +6126,52 @@
           }
         }
       },
+      "PolicyPlan": {
+        "type": "object",
+        "required": [
+          "name",
+          "allow_cidrs",
+          "deny_cidrs",
+          "used_by"
+        ],
+        "properties": {
+          "allow_cidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "burst": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "deny_cidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "rate_per_sec": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "PolicySpec": {
         "type": "object",
         "required": [
@@ -5821,6 +6306,86 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PoolPlan": {
+        "type": "object",
+        "required": [
+          "name",
+          "source",
+          "line",
+          "targets",
+          "tls",
+          "connect_ms",
+          "response_header_ms",
+          "upgrade_idle_ms",
+          "settings",
+          "used_by"
+        ],
+        "properties": {
+          "connect_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_body_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "response_header_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Setting"
+            },
+            "description": "Upstream-block directives and what happens to them."
+          },
+          "source": {
+            "type": "string",
+            "description": "`upstream <name>` or `proxy_pass`."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tls": {
+            "type": "boolean"
+          },
+          "tls_server_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "upgrade_idle_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6224,6 +6789,51 @@
           }
         }
       },
+      "RouteDraft": {
+        "type": "object",
+        "required": [
+          "strip_prefix",
+          "websocket",
+          "force_https"
+        ],
+        "properties": {
+          "force_https": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the policy in `ImportPlan.policies`."
+          },
+          "pool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the pool in `ImportPlan.pools`."
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strip_prefix": {
+            "type": "boolean"
+          },
+          "websocket": {
+            "type": "boolean"
+          }
+        }
+      },
       "RouteHealth": {
         "type": "object",
         "required": [
@@ -6384,6 +6994,53 @@
           }
         }
       },
+      "ServerPlan": {
+        "type": "object",
+        "required": [
+          "line",
+          "names",
+          "listen",
+          "role",
+          "settings",
+          "mappings"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "listen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Listen"
+            }
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mapping"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "role": {
+            "type": "string",
+            "description": "`proxy`, `redirect` (HTTP to HTTPS) or `other`."
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Setting"
+            },
+            "description": "Server-level directives that are not inherited by locations."
+          }
+        }
+      },
       "Service": {
         "type": "object",
         "required": [
@@ -6523,6 +7180,37 @@
           "spec_version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "Setting": {
+        "type": "object",
+        "description": "One directive and its fate.",
+        "required": [
+          "directive",
+          "value",
+          "line",
+          "effect",
+          "message"
+        ],
+        "properties": {
+          "directive": {
+            "type": "string"
+          },
+          "effect": {
+            "$ref": "#/components/schemas/Effect"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "Arguments as written, with secret values redacted."
           }
         }
       },
@@ -6806,6 +7494,66 @@
           }
         }
       },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "attention",
+          "blocked"
+        ]
+      },
+      "Summary": {
+        "type": "object",
+        "required": [
+          "servers",
+          "mappings",
+          "ready",
+          "attention",
+          "blocked",
+          "pools",
+          "policies",
+          "https_mappings",
+          "not_migrated"
+        ],
+        "properties": {
+          "attention": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blocked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "https_mappings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mappings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_migrated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "policies": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pools": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "servers": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "TargetSpec": {
         "type": "object",
         "required": [
@@ -6902,6 +7650,45 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "TlsInfo": {
+        "type": "object",
+        "required": [
+          "protocols"
+        ],
+        "properties": {
+          "certificate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Filled by the controller when an existing certificate covers the host."
+          },
+          "certificate_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certificate_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7193,6 +7980,9 @@
     },
     {
       "name": "overview"
+    },
+    {
+      "name": "imports"
     }
   ]
 }

@@ -2,6 +2,7 @@
 
 pub mod certificates;
 pub mod changes;
+pub mod imports;
 pub mod overview;
 pub mod policies;
 pub mod pools;
@@ -31,7 +32,7 @@ use crate::state::AppState;
     tags(
         (name = "session"), (name = "users"), (name = "routes"), (name = "pools"), (name = "policies"),
         (name = "certificates"), (name = "revisions"), (name = "changes"), (name = "swarm"), (name = "soc"),
-        (name = "overview")
+        (name = "overview"), (name = "imports")
     )
 )]
 pub struct ApiDoc;
@@ -43,6 +44,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .merge(routes::router())
         .merge(pools::router())
         .merge(policies::router())
+        .merge(imports::router())
         .merge(certificates::router())
         .merge(revisions::router())
         .merge(changes::router())

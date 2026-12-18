@@ -3113,6 +3113,7 @@ dependencies = [
  "rustgate-collector",
  "rustgate-contracts",
  "rustgate-domain",
+ "rustgate-nginx-import",
  "rustgate-rules",
  "rustgate-storage",
  "rustls",
@@ -3154,6 +3155,20 @@ dependencies = [
  "time",
  "uuid",
  "x509-parser",
+]
+
+[[package]]
+name = "rustgate-nginx-import"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "ipnet",
+ "rustgate-contracts",
+ "rustgate-domain",
+ "serde",
+ "serde_json",
+ "sha2",
+ "utoipa",
 ]
 
 [[package]]

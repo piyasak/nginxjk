@@ -13,6 +13,7 @@ rustgate-domain = { workspace = true }
 rustgate-contracts = { workspace = true }
 rustgate-rules = { workspace = true }
 rustgate-storage = { workspace = true }
+rustgate-nginx-import = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }

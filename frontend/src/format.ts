@@ -31,6 +31,7 @@ export function stateClass(s?: string | null): string {
     case 'delivered':
     case 'resolved':
     case 'closed':
+    case 'migrated':
       return 'ok'
     case 'degraded':
     case 'at_risk':
@@ -42,6 +43,8 @@ export function stateClass(s?: string | null): string {
     case 'partial':
     case 'medium':
     case 'deploying':
+    case 'attention':
+    case 'approximated':
       return 'warn'
     case 'down':
     case 'not_ready':
@@ -54,6 +57,8 @@ export function stateClass(s?: string | null): string {
     case 'open':
     case 'exhausted':
     case 'rejected':
+    case 'blocked':
+    case 'not_migrated':
       return 'bad'
     default:
       return 'unknown'

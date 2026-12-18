@@ -23,14 +23,16 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 - Deployment: Dockerfile (non-root, locked), Compose with segmented networks, healthcheck subcommands, `bootstrap-admin`, CI, guarded live Swarm test.
 - Quality gates and restore drill added. SOC metrics gained time to resolution and open alerts by severity. Console gained route-from-service, duplicate route and UTC event search. Added the stale-inventory and analyst-403 integration test.
 
+- nginx import (IM-01, requested after M5; beyond P0): `crates/nginx-import` parser and analyzer, `POST /api/v1/imports/nginx/analyze|apply`, console **Import nginx** with the in → out map, SSL/TLS and Other settings tabs. D-018 records the mapping rules, and T21 covers untrusted input.
+
 ## Last full verification (2026-12-18)
 
 | Command | Result |
 |---|---|
 | `make lint` (fmt, clippy -D warnings, vue-tsc, eslint) | pass |
-| `make test` | Rust: 103 passed, 1 ignored (live Swarm, by design). Frontend: 23 passed |
-| `make e2e` | 8 Playwright workflows passed |
-| `make check-openapi` | no drift |
+| `make test` | Rust: 119 passed, 1 ignored (live Swarm, by design), including 16 nginx-import tests. Frontend: 27 passed |
+| `make e2e` | 9 Playwright workflows passed, including `IM-01` |
+| `make check-openapi` | regeneration is stable; no drift once committed |
 | `make restore-drill` | pass; restore to serving in 0.78 s |
 | `scripts/test-swarm.sh` without lab configuration | refuses with exit 2, as intended |
 
@@ -50,3 +52,4 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 2. Close the console gaps: Overview filters and totals, the topology side panel, loading and retry states, an accessibility pass.
 3. Run the performance gate on the pilot host.
 4. First-run UX follow-ups from `docs/user-journey.md`: an Overview checklist, a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
+5. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.

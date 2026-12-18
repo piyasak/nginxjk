@@ -100,7 +100,14 @@ fn default_kind() -> String {
     "static".into()
 }
 
-fn validate_pool(name: &str, kind: &str, targets: &[String], health: &HealthSpec, timeouts: &Timeouts, max_body: i64) -> ApiResult<()> {
+pub(crate) fn validate_pool(
+    name: &str,
+    kind: &str,
+    targets: &[String],
+    health: &HealthSpec,
+    timeouts: &Timeouts,
+    max_body: i64,
+) -> ApiResult<()> {
     let mut errors = vec![];
     let f = |field: &str, m: &str| FieldError { field: field.into(), message: m.into() };
     if name.trim().is_empty() || name.len() > 100 {

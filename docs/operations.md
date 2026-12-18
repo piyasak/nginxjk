@@ -58,6 +58,33 @@ If the snapshot is invalid, the proxy rejects it and keeps serving the previous 
 To restore an older configuration, propose a rollback from **Changes → Revisions**. The rollback is published as a new revision number with the old content.
 The proxy keeps serving its active revision when the controller is stopped, and it reloads the revision from its state directory after a restart.
 
+## 4a. Importing an nginx configuration
+
+**Import nginx** in the console (or `POST /api/v1/imports/nginx/analyze` and `/apply`) turns an existing nginx reverse-proxy file into RustGate drafts. It needs `save_route_draft` on the gateway (developer, operator or administrator).
+
+1. Upload the file, or paste it. Up to 1 MiB; `include` lines are listed but not followed, so paste included files into the same text. A sample is in `tests/fixtures/nginx/site.conf`.
+2. **Analyze** returns, without creating anything:
+   - **Map: in → out**: one row per `server_name` × `location`. Each row shows the inbound request (scheme, ports, host, location), the RustGate route it becomes (host, prefix, strip prefix, WebSocket, Force HTTPS, certificate, policy) and the outbound pool (targets, upstream TLS, timeouts, body limit). Each row is **Ready**, **Review** (creates a draft, read the warnings) or **Can't import** (with the reason).
+   - **SSL / TLS**: the nginx certificate and key paths, protocols, and whether an uploaded RustGate certificate covers the host. Certificate files are never read from the nginx host; upload them under **Certificates** and analyze again.
+   - **Other settings**: every directive with what happens to it: *Migrated*, *Behaves differently*, *Handled by RustGate* or *Not migrated*, with the line number and the reason. Secret header values are redacted.
+3. Tick the rows to import and choose **Create drafts**. The controller analyzes the same text again, checks that its digest matches what you reviewed (`import_changed` otherwise) and creates pools, policies and routes in one transaction. Names already used on the gateway get a `-2` suffix. Blocked rows and rows that clash with an existing route are refused.
+4. Publish as usual (§4): create a revision, propose, approve, execute. Before publishing, approve the upstream networks the map warns about (**Settings → Gateway networks**).
+
+Screenshots: `docs/images/nginx-import-map.png` (map), `docs/images/nginx-import-tls.png` (SSL/TLS) and `docs/images/nginx-import-other.png` (other settings), taken from a local stack with `tests/fixtures/nginx/site.conf`.
+
+What maps, in short:
+
+| nginx | RustGate |
+|---|---|
+| `server_name` × `location /p` (`^~` too) | route host + prefix `/p` (`= /p` becomes a prefix, with a warning) |
+| `proxy_pass http://up/` under `location /p/` | pool targets from `upstream up`, **strip prefix** |
+| `proxy_pass https://…`, `proxy_ssl_name` | pool upstream TLS and SNI |
+| `listen 80` server that only `return 301 https://…` | **Force HTTPS** on the matching HTTPS routes (only once a certificate is attached) |
+| `proxy_set_header Upgrade/Connection` | **WebSocket** |
+| `proxy_connect_timeout`, `proxy_read_timeout`, `client_max_body_size` | pool timeouts and body limit (inherited from `http`/`server` as in nginx) |
+| `allow`/`deny`, `limit_req` + `limit_req_zone` | policy allow/deny lists and rate/burst (nginx is first-match, RustGate is deny-wins: overlaps are flagged) |
+| regex locations or `server_name`, wildcards, `$variables` in `proxy_pass`, path rewrites, `return`/`root`/`fastcgi_pass`, `backup` servers | not imported, with the reason shown |
+
 ## 5. Migrations
 
 - Migrations live in `migrations/` and are embedded in the controller binary. They are applied in order at every start (`sqlx` migrator, recorded in `_sqlx_migrations`).
