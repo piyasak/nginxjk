@@ -360,6 +360,9 @@ fn inherit_kind(name: &str) -> Option<&'static str> {
         "proxy_hide_header" => "proxy_hide_header",
         "auth_basic" => "auth_basic",
         "auth_basic_user_file" => "auth_basic_user_file",
+        "auth_request" => "auth_request",
+        "auth_jwt" => "auth_jwt",
+        "ssl_verify_client" => "ssl_verify_client",
         "ssl_certificate" => "ssl_certificate",
         "ssl_certificate_key" => "ssl_certificate_key",
         "ssl_protocols" => "ssl_protocols",
@@ -395,6 +398,32 @@ impl Ctx {
     fn last_arg(&self, kind: &str) -> Option<(&Directive, &str)> {
         self.get(kind).last().and_then(|d| d.args.first().map(|a| (d, a.as_str())))
     }
+}
+
+/// Authentication nginx applies to a location (inherited from http/server unless
+/// switched `off`). RustGate cannot enforce any of it, so each one blocks the mapping:
+/// a draft route without it would serve the location to anyone.
+fn auth_blockers(ctx: &Ctx) -> Vec<String> {
+    let mut out = vec![];
+    for kind in ["auth_basic", "auth_request", "auth_jwt"] {
+        if let Some((d, v)) = ctx.last_arg(kind) {
+            if v != "off" {
+                out.push(format!(
+                    "nginx requires authentication here ({kind} on line {}); RustGate can't enforce it, so the route would be open to anyone. Protect the upstream itself, then import without it",
+                    d.line
+                ));
+            }
+        }
+    }
+    if let Some((d, v)) = ctx.last_arg("ssl_verify_client") {
+        if v != "off" {
+            out.push(format!(
+                "nginx checks client certificates here (ssl_verify_client {v} on line {}); RustGate can't, so the route would be open to anyone",
+                d.line
+            ));
+        }
+    }
+    out
 }
 
 /// Classify a directive that is not consumed by the mapping logic.
@@ -492,9 +521,10 @@ fn classify(d: &Directive) -> Setting {
             (Automatic, "WebSocket Connection header mapping: RustGate handles upgrades itself".into())
         }
         "map" | "geo" | "split_clients" => (NotMigrated, "Variables computed with map/geo are not supported".into()),
-        "auth_basic" | "auth_basic_user_file" | "auth_request" | "satisfy" => {
-            (NotMigrated, "Authentication at the proxy is not supported. Protect the upstream or use a policy".into())
-        }
+        "auth_basic" | "auth_basic_user_file" | "auth_request" | "auth_jwt" | "satisfy" => (
+            NotMigrated,
+            "Authentication at the proxy is not supported; locations that require it are blocked. Protect the upstream itself".into(),
+        ),
         "error_page" | "proxy_intercept_errors" => (NotMigrated, "Custom error pages are not supported".into()),
         "root" | "alias" | "index" | "try_files" | "autoindex" | "expires" | "etag" | "open_file_cache" => {
             (NotMigrated, "RustGate is a reverse proxy and doesn't serve files".into())
@@ -509,7 +539,7 @@ fn classify(d: &Directive) -> Setting {
             (NotMigrated, "Only request-rate limiting is supported".into())
         }
         "ssl_client_certificate" | "ssl_verify_client" | "ssl_verify_depth" | "ssl_crl" => {
-            (NotMigrated, "Client certificate authentication is not supported".into())
+            (NotMigrated, "Client certificate authentication is not supported; servers that require it are blocked".into())
         }
         "proxy_ssl_certificate"
         | "proxy_ssl_certificate_key"
@@ -756,6 +786,8 @@ impl Analyzer {
                     Effect::Approximated,
                     "Files are not read. Upload this certificate under Certificates; matching routes use it",
                 )),
+                // inherited for the auth check, but shown here: per-route lists skip ssl_*
+                "ssl_verify_client" => plan.settings.push(classify(d)),
                 _ if inherit_kind(&d.name).is_some() => {}
                 _ => plan.settings.push(classify(d)),
             }
@@ -837,6 +869,8 @@ impl Analyzer {
         block: &[Directive],
         ctx: &Ctx,
     ) {
+        // nginx authentication RustGate can't enforce: importing would open the location
+        m.blockers.extend(auth_blockers(ctx));
         // inbound path
         match match_kind {
             "regex" => m.blockers.push("Regular-expression locations can't be imported; RustGate matches path prefixes".into()),

@@ -39,12 +39,14 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
   - Compose, the local stack and the controller test harness all run the TLS link.
   - Notes: OpenSSL logs the classical group as `x25519` (lower case). The first `make restore-drill` attempt failed because port 38088, which is inside the Linux ephemeral range, was briefly in use; the rerun passed.
 
+- Security review of the branch (`/security-review`): no findings at the reporting bar. The one hardening note is acted on: nginx import now blocks mappings with authentication in effect (`auth_basic`, `auth_request`, `auth_jwt`, `ssl_verify_client`) instead of only flagging them, so a protected location can't become an open route (D-018, T21).
+
 ## Last full verification (2026-12-19, after D-020)
 
 | Command | Result |
 |---|---|
 | `make lint` (fmt, clippy -D warnings, vue-tsc, eslint) | pass |
-| `make test` | Rust: 134 passed, 1 ignored (live Swarm, by design), including 13 new PQ tests (6 pqtls unit, 1 agent listener, 5 proxy `pq_tls`, 1 admin-link unit), 16 nginx-import tests and 2 UX-01 tests. Frontend: 40 passed |
+| `make test` | Rust: 135 passed, 1 ignored (live Swarm, by design), including the nginx-import auth-blocking test, 13 PQ tests (6 pqtls unit, 1 agent listener, 5 proxy `pq_tls`, 1 admin-link unit), 16 nginx-import tests and 2 UX-01 tests. Frontend: 40 passed |
 | `make e2e` | 10 Playwright workflows passed, including `IM-01` and `UX-01`, with the stack on the PQ-only admin link |
 | `make check-openapi` | regeneration is stable; no drift once committed |
 | `make restore-drill` | pass; restore to serving in 1.23 s (pilot profile, PQ-only admin link) |

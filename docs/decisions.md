@@ -64,6 +64,7 @@ Mapping choices:
 - Pools are deduplicated by targets plus pool-level settings. Timeouts and body size live on the pool in RustGate, so locations with different values get pool variants (`name-2`).
 - nginx `allow`/`deny` is first-match, and RustGate policies are deny-wins. Overlaps where nginx would allow first are flagged as *Behaves differently*.
 - `limit_req` rates in r/m round up to r/s. A missing burst becomes the rate.
+- **Authentication blocks the row.** RustGate can't enforce nginx authentication: `auth_basic`, `auth_request`, `auth_jwt` and `ssl_verify_client` (`on`, `optional` or `optional_no_ca`). A route made without it would serve the location to anyone. So a mapping where any of these is in effect cannot be imported. The rule follows nginx inheritance from `http` and `server`, and `off` lifts it. Protect the upstream itself, then remove the directive and import again. Added after the security review; previously these rows were only flagged.
 - An HTTP server that only redirects to HTTPS folds into Force HTTPS. Apply sets it only when a certificate is attached, so clients aren't sent to a host that can't serve TLS yet.
 - `proxy_read_timeout` becomes the response-header timeout (and the WebSocket idle timeout), which is approximate: nginx measures time between reads.
 

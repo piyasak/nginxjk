@@ -86,6 +86,7 @@ What maps, in short:
 | `proxy_connect_timeout`, `proxy_read_timeout`, `client_max_body_size` | pool timeouts and body limit (inherited from `http`/`server` as in nginx) |
 | `allow`/`deny`, `limit_req` + `limit_req_zone` | policy allow/deny lists and rate/burst (nginx is first-match, RustGate is deny-wins: overlaps are flagged) |
 | regex locations or `server_name`, wildcards, `$variables` in `proxy_pass`, path rewrites, `return`/`root`/`fastcgi_pass`, `backup` servers | not imported, with the reason shown |
+| `auth_basic`, `auth_request`, `auth_jwt`, `ssl_verify_client on`/`optional` in effect (including inherited from `http`/`server`) | **Can't import**: RustGate can't enforce nginx authentication, and the route would be open. Protect the upstream, remove the directive (or set it `off`) and analyze again |
 
 ## 4b. Post-quantum TLS (ML-KEM-768)
 

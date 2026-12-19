@@ -190,3 +190,65 @@ fn im01_time_and_size_units() {
     assert_eq!(parse_size("100"), Some(100));
     assert_eq!(parse_size("abc"), None);
 }
+
+/// A location nginx protects with authentication must not become an open route:
+/// RustGate can't enforce nginx auth, so such mappings are blocked, not just flagged.
+#[test]
+fn im01_authenticated_locations_are_blocked() {
+    let plan = analyze(
+        "http {
+           auth_basic \"inherited\"; auth_basic_user_file /etc/nginx/htpasswd;
+           server { listen 80; server_name basic.example.test;
+             location /app/ { proxy_pass http://10.0.0.1:8080; }
+             location /public/ { auth_basic off; proxy_pass http://10.0.0.1:8080; }
+           }
+           server { listen 80; server_name sub.example.test; auth_basic off;
+             location /open/ { proxy_pass http://10.0.0.1:8080; }
+             location /sso/ { auth_request /auth; proxy_pass http://10.0.0.1:8080; }
+             location /sso-off/ { auth_request off; proxy_pass http://10.0.0.1:8080; }
+             location /jwt/ { auth_jwt \"api\"; proxy_pass http://10.0.0.1:8080; }
+           }
+           server { listen 443 ssl; server_name mtls.example.test; ssl_certificate /c.pem; auth_basic off;
+             ssl_client_certificate /ca.pem; ssl_verify_client on;
+             location / { proxy_pass http://10.0.0.1:8080; }
+           }
+           server { listen 443 ssl; server_name opt.example.test; ssl_certificate /c.pem; auth_basic off; ssl_verify_client optional;
+             location / { proxy_pass http://10.0.0.1:8080; }
+           }
+           server { listen 443 ssl; server_name nocert.example.test; ssl_certificate /c.pem; auth_basic off; ssl_verify_client off;
+             location / { proxy_pass http://10.0.0.1:8080; }
+           }
+         }",
+    )
+    .unwrap();
+    let blocked = |host: &str, loc: &str, needle: &str| {
+        let m = mapping(&plan, host, loc);
+        assert_eq!(m.status, Status::Blocked, "{host}{loc}: {:?}", m.blockers);
+        assert!(m.blockers.iter().any(|b| b.contains(needle)), "{host}{loc}: {:?}", m.blockers);
+    };
+    let ready = |host: &str, loc: &str| {
+        let m = mapping(&plan, host, loc);
+        assert!(m.blockers.is_empty(), "{host}{loc}: {:?}", m.blockers);
+    };
+    blocked("basic.example.test", "/app/", "auth_basic");
+    ready("basic.example.test", "/public/");
+    ready("sub.example.test", "/open/");
+    blocked("sub.example.test", "/sso/", "auth_request");
+    ready("sub.example.test", "/sso-off/");
+    blocked("sub.example.test", "/jwt/", "auth_jwt");
+    let mtls = mapping(&plan, "mtls.example.test", "/");
+    assert_eq!(mtls.blockers.len(), 1, "only the client-certificate check applies: {:?}", mtls.blockers);
+    blocked("mtls.example.test", "/", "ssl_verify_client");
+    blocked("opt.example.test", "/", "ssl_verify_client");
+    ready("nocert.example.test", "/");
+    // ssl_verify_client stays listed with the server's settings
+    let srv = plan.servers.iter().find(|s| s.names.iter().any(|n| n == "mtls.example.test")).unwrap();
+    assert!(
+        srv.settings.iter().any(|s| s.directive == "ssl_verify_client"),
+        "{:?}",
+        srv.settings.iter().map(|s| &s.directive).collect::<Vec<_>>()
+    );
+    // the directive line is named so the operator can find it
+    let m = mapping(&plan, "basic.example.test", "/app/");
+    assert!(m.blockers.iter().any(|b| b.contains("line 2")), "{:?}", m.blockers);
+}

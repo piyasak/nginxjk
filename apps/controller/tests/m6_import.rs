@@ -31,6 +31,7 @@ async fn im01_nginx_import_creates_drafts_that_publish_and_serve() {
            location / {{ proxy_pass http://app_pool; }}
            location /api/ {{ proxy_pass http://{b}/; allow 127.0.0.0/8; deny all; }}
            location ~ \\.php$ {{ fastcgi_pass unix:/run/php.sock; }}
+           location /admin/ {{ auth_basic \"staff\"; auth_basic_user_file /etc/nginx/htpasswd; proxy_pass http://{a}; }}
            location /legacy {{ add_header X-Old 1; proxy_pass http://{a}; proxy_set_header Authorization \"Bearer s3cr3t-value\"; }}
          }}
          server {{ listen 443 ssl; server_name secure.example.test; ssl_certificate /etc/ssl/secure.pem; ssl_certificate_key /etc/ssl/secure.key;
@@ -52,7 +53,7 @@ async fn im01_nginx_import_creates_drafts_that_publish_and_serve() {
     // Analyze: read-only, nothing created yet.
     let plan = admin.post("/api/v1/imports/nginx/analyze", json!({"config": config})).await.ok(200).body;
     assert!(admin.get("/api/v1/routes").await.body.as_array().unwrap().is_empty());
-    assert_eq!(plan["summary"]["mappings"], 5, "{plan}");
+    assert_eq!(plan["summary"]["mappings"], 6, "{plan}");
     let root = find(&plan, "shop.example.test", "/");
     assert_eq!(root["outbound"]["targets"], json!([a.addr.to_string()]), "backup target is left out");
     // loopback isn't approved yet: the map says so before anything is published
@@ -60,6 +61,10 @@ async fn im01_nginx_import_creates_drafts_that_publish_and_serve() {
     assert!(root["warnings"].to_string().contains("Gateway networks"), "{root}");
     let php = find(&plan, "shop.example.test", "~ \\.php$");
     assert_eq!(php["status"], "blocked");
+    // nginx asked for a login here; RustGate can't, so the row is blocked, not just flagged
+    let protected = find(&plan, "shop.example.test", "/admin/");
+    assert_eq!(protected["status"], "blocked", "{protected}");
+    assert!(protected["blockers"].to_string().contains("auth_basic"), "{protected}");
     let legacy = find(&plan, "shop.example.test", "/legacy");
     assert!(!plan.to_string().contains("s3cr3t-value"), "secrets from imported config are redacted");
     assert!(legacy["settings"].to_string().contains("not_migrated"));
@@ -81,6 +86,9 @@ async fn im01_nginx_import_creates_drafts_that_publish_and_serve() {
     // Apply refuses blocked rows, unknown keys and an edited file.
     let r = admin.post("/api/v1/imports/nginx/apply", json!({"config": config, "digest": digest, "mappings": [php["key"]]})).await;
     assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.body["code"], "import_blocked");
+    let r = admin.post("/api/v1/imports/nginx/apply", json!({"config": config, "digest": digest, "mappings": [protected["key"]]})).await;
+    assert_eq!(r.status, 409, "an authenticated location must not become an open route: {}", r.body);
     assert_eq!(r.body["code"], "import_blocked");
     let r = admin
         .post("/api/v1/imports/nginx/apply", json!({"config": format!("{config}\n# edited"), "digest": digest, "mappings": [root["key"]]}))
