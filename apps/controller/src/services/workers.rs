@@ -22,6 +22,7 @@ pub fn spawn_all(state: &AppState) {
     tokio::spawn(loop_every(state.clone(), Duration::from_secs(300), "cert-expiry", |s| Box::pin(cert_expiry(s))));
     tokio::spawn(loop_every(state.clone(), Duration::from_secs(15), "approval-expiry", |s| Box::pin(expire_approvals(s))));
     tokio::spawn(loop_every(state.clone(), Duration::from_secs(3600), "retention", |s| Box::pin(retention(s))));
+    tokio::spawn(loop_every(state.clone(), Duration::from_secs(3600), "acme-renewal", |s| Box::pin(crate::services::acme::renew_due(s))));
 }
 
 type BoxFut = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send>>;
@@ -178,8 +179,14 @@ pub async fn forward_audit(state: AppState) -> anyhow::Result<()> {
 pub async fn cert_expiry(state: AppState) -> anyhow::Result<()> {
     let now = state.clock.now();
     let rows: Vec<(Uuid, i64, chrono::DateTime<Utc>, Vec<String>)> = sqlx::query_as(
+        // The current version and any version an active revision still serves: a rotation
+        // or renewal waiting for go-live must not silence alerts for the live certificate.
         "SELECT c.id, v.version, v.not_after, v.sans FROM certificates c
-         JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version WHERE c.archived_at IS NULL",
+         JOIN certificate_versions v ON v.certificate_id = c.id
+         WHERE c.archived_at IS NULL AND (v.version = c.current_version OR EXISTS (
+            SELECT 1 FROM gateways g JOIN revisions r ON r.gateway_id = g.id AND r.number = g.active_revision,
+                   jsonb_array_elements(r.snapshot->'certificates') ce
+            WHERE (ce->>'id')::uuid = c.id AND (ce->>'version')::bigint = v.version))",
     )
     .fetch_all(&state.db)
     .await?;

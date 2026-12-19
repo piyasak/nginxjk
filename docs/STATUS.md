@@ -43,7 +43,24 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 
 - One-command install (D-021): `./install.sh` (also `make install`) checks Docker, creates the secrets, builds and starts the Compose stack, waits for the controller and creates the first administrator with a random password in `deploy/secrets/admin-password`. `--demo` starts the labelled demo instead. Verified against a fake `docker` CLI (test double in the scratchpad, no daemon contacted): fresh install, re-run keeps the admin, existing users, demo, Docker missing or not running, bad username. **Not run against real Docker**: the image build and Compose start are still unverified here (see Blocked).
 
-## Last full verification (2026-12-19, after D-020)
+- Websites for non-specialist customers (D-022, D-023), on request: "the customer must use the UI like a workflow that can configure with workflow maps". Choices made with the user: both a guided wizard and a drag-and-drop map editor; automatic HTTPS plus upload; one Go live button that still needs approval on production; Thai/English switch on the new screens.
+  - WS-01 `/api/v1/sites` (list, get, check, save, delete) over the existing route and pool drafts; `m7_sites` live-local.
+  - WS-02 automatic HTTPS: ACME HTTP-01 answered by the proxy, opt-in via `RUSTGATE_ACME_DIRECTORY`, terms accepted by an administrator, renewal goes live with the next publish; `m8_acme` live-local against a local Pebble CA (`scripts/pebble-local.sh`). **Real Let's Encrypt was not contacted.**
+  - WS-03 console: Websites list with a map per site, 4-step wizard with live map, map editor, Settings → Automatic HTTPS, Thai/English. Screenshots in `docs/images/websites-*.png`. Fixed after reviewing them: the map now scales to fit its panel (servers were cut off), the editor no longer overflows the window, and the HTTPS step moves off a disabled "Automatic" so Next is never blocked without a reason.
+  - e2e `WEB-01..03`: wizard → production approval → independent approver → execute → real traffic; drag and drop, certificate upload, HTTPS-only 308; Thai switch.
+
+## Last full verification (2026-12-19, after D-023)
+
+| Command | Result |
+|---|---|
+| `make lint` | pass |
+| `RUSTGATE_REQUIRE_PEBBLE=1 make test` | Rust: 148 passed, 1 ignored (live Swarm, by design), including `ws01_site_wizard_…` and `ws02_automatic_https_…_with_pebble`. Frontend: 55 passed |
+| `make e2e` | 13 Playwright workflows passed, including `WEB-01`, `WEB-02`, `WEB-03` |
+| `make check-openapi` | pass |
+
+`make restore-drill` was not re-run after D-022/D-023 (no change to backup or restore paths; last pass below).
+
+## Previous full verification (2026-12-19, after D-020)
 
 | Command | Result |
 |---|---|
@@ -65,6 +82,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 | Proxy performance gate | Needs a dedicated 4 vCPU / 8 GiB host | See `docs/pilot-report.md` |
 | Real-browser ML-KEM interop on the public listener | Only rustls clients with explicit groups were used | Open `https://<host>:8443` in current Chrome or Firefox and check `tls_group` in the proxy access log |
 | PostgreSQL over TLS with ML-KEM | The local database has no TLS | Point `RUSTGATE_DATABASE_URL` with `sslmode=require` at PostgreSQL built with OpenSSL 3.5+ |
+| Automatic HTTPS against Let's Encrypt | Needs a public domain and port 80; tests must not contact a real CA | Set `RUSTGATE_ACME_DIRECTORY=letsencrypt-staging`, open port 80 to the proxy, accept the terms in Settings, then Websites → Automatic → Get certificate now |
 | Live Falco and Docker events | No Falco daemon here | `rustgate-collector run --input /var/log/falco/events.json` on a lab node |
 
 ## Next tasks
@@ -74,4 +92,5 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 3. Run the performance gate on the pilot host.
 4. Remaining first-run UX findings in `docs/ux/first-run/` (M2–M6, L1–L4; H1–H3 and M1 are done): an empty-pool hint on Routes, a publish step bar and post-publish test hint, clearer probe outcome, labelled grant controls, grouped import warnings. From `docs/user-journey.md`: a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
 5. Post-quantum follow-ups: client-certificate authentication on the admin link (it still uses a bearer token), ML-DSA certificates once clients support them, and a console indicator for the share of public connections that negotiated `X25519MLKEM768`.
-6. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.
+6. Websites follow-ups: Thai for the remaining screens, Go live limited to one website's drafts (today it publishes all drafts, and says so), DNS-01 for wildcard certificates, and a usability test with a real customer.
+7. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.

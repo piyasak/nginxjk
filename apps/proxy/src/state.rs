@@ -82,11 +82,16 @@ pub struct ProxyState {
     pub metrics: Metrics,
     pub started_at: DateTime<Utc>,
     pub rejected: AtomicU64,
+    /// ACME HTTP-01 answers staged by the controller: token -> (key authorization, expiry).
+    pub acme: DashMap<String, (String, Instant)>,
     epoch: Instant,
     activate_lock: std::sync::Mutex<()>,
 }
 
 pub type ActivationError = ProxyError;
+
+/// Upper bound on staged ACME HTTP-01 answers.
+pub const ACME_MAX: usize = 1000;
 
 fn err(code: &str, message: impl Into<String>) -> ActivationError {
     ProxyError { code: code.into(), message: message.into(), issues: vec![] }
@@ -103,9 +108,32 @@ impl ProxyState {
             metrics: Metrics::default(),
             started_at: Utc::now(),
             rejected: AtomicU64::new(0),
+            acme: DashMap::new(),
             epoch: Instant::now(),
             activate_lock: std::sync::Mutex::new(()),
         }
+    }
+
+    /// Stage an ACME HTTP-01 answer. Tokens and answers are base64url (RFC 8555 §8.3);
+    /// anything else, or more than `ACME_MAX` live entries, is refused.
+    pub fn put_acme_challenge(&self, token: &str, key_authorization: &str, ttl: std::time::Duration) -> Result<(), ProxyError> {
+        let b64 = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let valid_answer = key_authorization.split_once('.').is_some_and(|(t, thumb)| t == token && b64(thumb) && thumb.len() <= 128);
+        if !b64(token) || token.len() > 128 || !valid_answer {
+            return Err(err("invalid_challenge", "token and key authorization must be base64url and match"));
+        }
+        let now = Instant::now();
+        self.acme.retain(|_, (_, exp)| *exp > now);
+        if self.acme.len() >= ACME_MAX && !self.acme.contains_key(token) {
+            return Err(err("too_many_challenges", "too many pending ACME challenges"));
+        }
+        self.acme.insert(token.to_string(), (key_authorization.to_string(), now + ttl.min(std::time::Duration::from_secs(3600))));
+        Ok(())
+    }
+
+    pub fn acme_answer(&self, token: &str) -> Option<String> {
+        let e = self.acme.get(token)?;
+        (e.1 > Instant::now()).then(|| e.0.clone())
     }
 
     pub fn now_ms(&self) -> u64 {
@@ -308,4 +336,38 @@ pub fn write_atomic(path: &Path, bytes: &[u8], secret: bool) -> std::io::Result<
         let _ = d.sync_all();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn state() -> ProxyState {
+        ProxyState::new(ProxyConfig { state_dir: std::env::temp_dir(), admin_token: "t".into(), upstream_ca_pem: None })
+    }
+
+    #[test]
+    fn ws02_acme_answers_are_validated_and_expire() {
+        let st = state();
+        st.put_acme_challenge("tok_1-A", "tok_1-A.thumb_print", Duration::from_secs(60)).unwrap();
+        assert_eq!(st.acme_answer("tok_1-A").as_deref(), Some("tok_1-A.thumb_print"));
+        assert_eq!(st.acme_answer("other"), None);
+        // the answer must belong to the token and be base64url
+        assert!(st.put_acme_challenge("tok", "other.thumb", Duration::from_secs(60)).is_err());
+        assert!(st.put_acme_challenge("../x", "../x.thumb", Duration::from_secs(60)).is_err());
+        assert!(st.put_acme_challenge("tok", "tok.<script>", Duration::from_secs(60)).is_err());
+        st.put_acme_challenge("gone", "gone.t", Duration::ZERO).unwrap();
+        assert_eq!(st.acme_answer("gone"), None, "expired answers are not served");
+    }
+
+    #[test]
+    fn ws02_acme_answers_are_bounded() {
+        let st = state();
+        for i in 0..ACME_MAX {
+            st.put_acme_challenge(&format!("t{i}"), &format!("t{i}.x"), Duration::from_secs(60)).unwrap();
+        }
+        assert!(st.put_acme_challenge("one-more", "one-more.x", Duration::from_secs(60)).is_err());
+        st.put_acme_challenge("t0", "t0.y", Duration::from_secs(60)).expect("replacing an existing token is allowed");
+    }
 }

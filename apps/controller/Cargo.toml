@@ -55,6 +55,7 @@ async-stream = { workspace = true }
 http = { workspace = true }
 bytes = { workspace = true }
 time = "0.3"
+instant-acme = "0.8"
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -6,6 +6,9 @@ export const router = createRouter({
   routes: [
     { path: '/login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
     { path: '/', component: () => import('./views/OverviewView.vue') },
+    { path: '/websites', component: () => import('./views/WebsitesView.vue') },
+    { path: '/websites/new', component: () => import('./views/SiteWizardView.vue') },
+    { path: '/websites/:host', component: () => import('./views/SiteEditorView.vue'), props: true },
     { path: '/routes', component: () => import('./views/RoutesView.vue') },
     { path: '/upstreams', component: () => import('./views/UpstreamsView.vue') },
     { path: '/import', component: () => import('./views/ImportView.vue') },

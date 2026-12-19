@@ -47,6 +47,8 @@ fn header_str<'a>(req: &'a RequestHeader, name: &str) -> Option<&'a str> {
     req.headers.get(name).and_then(|v| v.to_str().ok())
 }
 
+const ACME_CHALLENGE_PATH: &str = "/.well-known/acme-challenge/";
+
 async fn respond(session: &mut Session, ctx: &mut Ctx, status: u16, body: &str, extra: &[(&'static str, String)]) -> Result<bool> {
     let mut resp = ResponseHeader::build(status, Some(4))?;
     resp.insert_header("content-type", "text/plain; charset=utf-8")?;
@@ -100,6 +102,13 @@ impl ProxyHttp for Gateway {
 
     async fn request_filter(&self, session: &mut Session, ctx: &mut Ctx) -> Result<bool> {
         ctx.tls = session.as_downstream().digest().and_then(|d| d.ssl_digest.as_ref()).is_some();
+        // ACME HTTP-01 answers come before routing and redirects, so a certificate can be
+        // issued for a site that is not live yet. Unknown tokens fall through to routing.
+        if let Some(token) = session.req_header().uri.path().strip_prefix(ACME_CHALLENGE_PATH) {
+            if let Some(answer) = self.state.acme_answer(token) {
+                return respond(session, ctx, 200, &answer, &[]).await;
+            }
+        }
         let Some(active) = self.state.active.load_full() else {
             return respond(session, ctx, 503, "gateway not ready: no verified routing snapshot\n", &[]).await;
         };

@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/v1/acme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_acme"];
+        put: operations["put_acme"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acme/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_orders"];
+        put?: never;
+        post: operations["create_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acme/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_order"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -794,6 +842,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_sites"];
+        put: operations["apply_site"];
+        post?: never;
+        delete: operations["delete_site"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["check_site"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sites/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_site"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/soc/metrics": {
         parameters: {
             query?: never;
@@ -949,6 +1045,54 @@ export interface components {
             job_id: string;
             status: string;
         };
+        AcmeAccountView: {
+            /** Format: date-time */
+            agreed_at: string;
+            contact_email?: string | null;
+            /** @description False when the account was made for another CA than the one configured now. */
+            matches_directory: boolean;
+        };
+        AcmeOrder: {
+            /** Format: uuid */
+            certificate_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The CA's explanation (untrusted text, shown as data). */
+            error?: string | null;
+            /** @description `acme_unreachable`, `acme_rate_limited`, `acme_name_rejected`, `acme_gateway_unavailable`, `acme_failed`. */
+            error_code?: string | null;
+            /** Format: uuid */
+            gateway_id: string;
+            hosts: string[];
+            /** Format: uuid */
+            id: string;
+            /** @description `issue` or `renew`. */
+            purpose: string;
+            /** @description `pending`, `valid` or `failed`. */
+            status: string;
+            /** @description `queued`, `ordering`, `validating`, `issuing`, `storing`, `done`. */
+            step: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AcmeStatus: {
+            account?: null | components["schemas"]["AcmeAccountView"];
+            /** @description For example "Let's Encrypt". */
+            directory_label?: string | null;
+            directory_url?: string | null;
+            /** @description `RUSTGATE_ACME_DIRECTORY` is set. */
+            enabled: boolean;
+            /** @description Terms of service and account are in place: orders can be placed. */
+            ready: boolean;
+            /** @description Test CA: certificates are not trusted by browsers. */
+            staging: boolean;
+        };
+        AcmeTerms: {
+            /** @description Must be true: the administrator accepts the CA's terms of service. */
+            agree_terms: boolean;
+            /** @description Optional address the CA may use for expiry and policy notices. */
+            contact_email?: string | null;
+        };
         Alert: {
             /** Format: uuid */
             cluster_id?: string | null;
@@ -1011,6 +1155,14 @@ export interface components {
             policies: components["schemas"]["CreatedRef"][];
             pools: components["schemas"]["CreatedRef"][];
             routes: components["schemas"]["CreatedRoute"][];
+        };
+        ApplySummary: {
+            pools_archived: number;
+            pools_created: number;
+            pools_updated: number;
+            routes_archived: number;
+            routes_created: number;
+            routes_updated: number;
         };
         ApprovalView: {
             /** Format: uuid */
@@ -1103,6 +1255,8 @@ export interface components {
             not_before: string;
             routes: string[];
             sans: string[];
+            /** @description `upload` or `acme` (issued and renewed automatically). */
+            source: string;
             subject: string;
             /** Format: int64 */
             version: number;
@@ -1201,6 +1355,12 @@ export interface components {
             owner?: string | null;
             severity: string;
             title: string;
+        };
+        CreateOrder: {
+            /** Format: uuid */
+            gateway_id?: string | null;
+            /** @description Domain names the certificate must cover (DNS must point at the gateway, port 80 open). */
+            hosts: string[];
         };
         CreatePool: {
             /** @description `vip` (service DNS over a shared overlay) or `published` (approved published endpoint). */
@@ -1827,6 +1987,12 @@ export interface components {
             strip_prefix?: boolean | null;
             websocket?: boolean | null;
         };
+        PlannedPath: {
+            /** Format: uuid */
+            pool_id?: string | null;
+            prefix: string;
+            servers: string[];
+        };
         Policy: {
             allow_cidrs: string[];
             archived: boolean;
@@ -2187,6 +2353,124 @@ export interface components {
             /** @description Always `predicted`: simulation never contacts upstreams. */
             verification: string;
         };
+        Site: {
+            certificate?: null | components["schemas"]["SiteCertificate"];
+            /** @description Opaque version of the site; send it back as `base_digest` when saving. */
+            digest: string;
+            /** Format: uuid */
+            gateway_id: string;
+            host: string;
+            https_only: boolean;
+            paths: components["schemas"]["SitePath"][];
+            /**
+             * @description `live`: the active revision serves exactly this; `changed`: live but edited since;
+             *     `draft`: never published.
+             */
+            status: string;
+        };
+        SiteCertificate: {
+            /** @description Whether one of the certificate names covers the site's host. */
+            covers_host: boolean;
+            /** Format: int32 */
+            expiry_alert_days?: number | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            not_after: string;
+            sans: string[];
+            /** @description `upload` or `acme` (automatic). */
+            source: string;
+        };
+        SiteCheck: {
+            /** @description A site with this host already exists on the gateway. */
+            exists: boolean;
+            /** @description Normalized host, when valid. */
+            host?: string | null;
+            issues: components["schemas"]["SiteIssue"][];
+            /** @description No errors: the site can be saved. */
+            ok: boolean;
+            paths: components["schemas"]["PlannedPath"][];
+        };
+        SiteInput: {
+            /** @description The `digest` from GET; required to change an existing site, absent to create one. */
+            base_digest?: string | null;
+            /** Format: uuid */
+            certificate_id?: string | null;
+            /** Format: uuid */
+            gateway_id?: string | null;
+            /** @description Domain name, for example `shop.example.com`. A pasted URL is accepted. */
+            host: string;
+            /** @description Redirect plain HTTP to HTTPS (needs a certificate). */
+            https_only?: boolean;
+            /** @description The site's current host when renaming it; requires `base_digest`. */
+            original_host?: string | null;
+            paths: components["schemas"]["SitePathInput"][];
+        };
+        SiteIssue: {
+            code: string;
+            /** @description Field path such as `host`, `certificate_id`, `paths[1].servers[0]`. */
+            field: string;
+            /** @description English fallback; the console translates by `code` and `params`. */
+            message: string;
+            params: {
+                [key: string]: string;
+            };
+            /** @description `error` blocks saving. `warning` saves, but going live may need an administrator. */
+            severity: string;
+        };
+        SiteList: {
+            environment: string;
+            /** Format: uuid */
+            gateway_id: string;
+            /**
+             * @description Hosts that are still served by the active revision but no longer have drafts:
+             *     they stop being served at the next go-live.
+             */
+            pending_removals: string[];
+            sites: components["schemas"]["Site"][];
+        };
+        SitePath: {
+            enabled: boolean;
+            /** @description Servers the gateway would refuse today, with the network an administrator could approve. */
+            network_warnings: components["schemas"]["NetworkWarning"][];
+            /** Format: uuid */
+            pool_id: string;
+            /** @description `static` (servers listed here) or `swarm` (servers come from a Swarm service). */
+            pool_kind: string;
+            pool_name: string;
+            prefix: string;
+            /** Format: uuid */
+            route_id: string;
+            /** @description Servers as `http://host:port` or `https://host:port`. Empty for Swarm pools. */
+            servers: string[];
+            strip_prefix: boolean;
+            websocket: boolean;
+        };
+        SitePathInput: {
+            /**
+             * Format: uuid
+             * @description Use an existing pool (for example a Swarm service) instead of `servers`.
+             */
+            pool_id?: string | null;
+            /** @description Path prefix, `/` for everything. */
+            prefix: string;
+            /**
+             * Format: uuid
+             * @description Existing route of the site to update; omit for a new path.
+             */
+            route_id?: string | null;
+            /** @description Where requests go: `http://10.0.0.5:8080`, `https://app.internal`, `10.0.0.5:8080`. */
+            servers?: string[];
+            strip_prefix?: boolean;
+            websocket?: boolean;
+        };
+        SiteSaved: {
+            /** @description Warnings that remain (for example servers waiting for network approval). */
+            issues: components["schemas"]["SiteIssue"][];
+            site: components["schemas"]["Site"];
+            summary: components["schemas"]["ApplySummary"];
+        };
         SocMetrics: {
             /** Format: int64 */
             coverage_gaps: number;
@@ -2370,6 +2654,147 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_acme: {
+        parameters: {
+            query?: {
+                gateway_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeStatus"];
+                };
+            };
+        };
+    };
+    put_acme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcmeTerms"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeStatus"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_orders: {
+        parameters: {
+            query?: {
+                gateway_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeOrder"][];
+                };
+            };
+        };
+    };
+    create_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrder"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeOrder"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeOrder"];
+                };
+            };
+        };
+    };
     list_alerts: {
         parameters: {
             query?: {
@@ -3997,6 +4422,158 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_sites: {
+        parameters: {
+            query?: {
+                gateway_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteList"];
+                };
+            };
+        };
+    };
+    apply_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteSaved"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_site: {
+        parameters: {
+            query: {
+                gateway_id?: string | null;
+                host: string;
+                /** @description The site's `digest` from GET. */
+                digest: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCheck"];
+                };
+            };
+        };
+    };
+    get_site: {
+        parameters: {
+            query?: {
+                gateway_id?: string | null;
+            };
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

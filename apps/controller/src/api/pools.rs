@@ -90,7 +90,7 @@ async fn annotate(state: &AppState, mut pool: Pool) -> ApiResult<Pool> {
     Ok(pool)
 }
 
-const POOL_COLUMNS: &str = "id, gateway_id, name, kind, targets, tls, tls_server_name, health, timeouts, max_body_bytes, cluster_id, service_id, service_port, endpoint_mode, archived_at IS NOT NULL AS archived, version";
+pub(crate) const POOL_COLUMNS: &str = "id, gateway_id, name, kind, targets, tls, tls_server_name, health, timeouts, max_body_bytes, cluster_id, service_id, service_port, endpoint_mode, archived_at IS NOT NULL AS archived, version";
 
 pub async fn load_pool(state: &AppState, id: Uuid) -> ApiResult<Pool> {
     sqlx::query_as(&format!("SELECT {POOL_COLUMNS} FROM pools WHERE id = $1"))

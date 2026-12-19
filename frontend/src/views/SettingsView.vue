@@ -10,10 +10,11 @@ import StatusBadge from '../components/StatusBadge.vue'
 const router = useRouter()
 const route = useRoute()
 const ROLES = ['viewer', 'developer', 'operator', 'analyst', 'administrator']
-type Tab = 'users' | 'gateway' | 'webhooks' | 'audit'
+type Tab = 'users' | 'gateway' | 'https' | 'webhooks' | 'audit'
 const tabs: { id: Tab; label: string; perm: string }[] = [
   { id: 'users', label: 'Users & roles', perm: 'manage_accounts' },
   { id: 'gateway', label: 'Gateway networks', perm: 'manage_allowlists' },
+  { id: 'https', label: 'Automatic HTTPS', perm: 'manage_system' },
   { id: 'webhooks', label: 'Notifications', perm: 'manage_system' },
   { id: 'audit', label: 'Audit log', perm: 'view_audit' },
 ]
@@ -30,6 +31,11 @@ const grant = reactive<Record<string, { role: string; scope_type: string; scope_
 const gateway = ref<S['Gateway'] | null>(null)
 const gwEtag = ref('')
 const nets = reactive({ approved_networks: '', trusted_proxies: '', management_networks: '' })
+
+const acme = ref<S['AcmeStatus'] | null>(null)
+const terms = reactive({ contact_email: '', agree_terms: false })
+// Terms pages of well-known CAs; other directories show their URL only.
+const termsUrl = (url?: string | null) => (url?.includes('api.letsencrypt.org') ? 'https://letsencrypt.org/repository/' : null)
 
 const webhooks = ref<S['Webhook'][]>([])
 const deliveries = ref<S['Delivery'][]>([])
@@ -68,6 +74,9 @@ async function load() {
           notice.value = `Added ${missing.join(', ')} to approved upstream networks. Review, then Save to apply.`
         }
       }
+    } else if (tab.value === 'https') {
+      acme.value = (await api.get<S['AcmeStatus']>('/api/v1/acme')).data
+      terms.contact_email = acme.value.account?.contact_email ?? ''
     } else if (tab.value === 'webhooks') {
       const [w, d] = await Promise.all([api.get<S['Webhook'][]>('/api/v1/webhooks'), api.get<S['Delivery'][]>('/api/v1/deliveries')])
       webhooks.value = w.data
@@ -133,6 +142,9 @@ async function proposeActivate() {
     error.value = errorText(e)
   }
 }
+
+const acceptTerms = () =>
+  run(() => api.put('/api/v1/acme', { contact_email: terms.contact_email || null, agree_terms: terms.agree_terms }), 'Account created with the certificate authority. Automatic HTTPS is ready.')
 
 const createHook = () =>
   run(async () => {
@@ -204,6 +216,35 @@ const retry = (d: S['Delivery']) => run(() => api.post(`/api/v1/deliveries/${d.i
       </div>
       <button type="submit" data-testid="save-networks">Save</button>
     </form>
+  </div>
+
+  <div v-if="tab === 'https' && acme" class="panel stack" data-testid="acme-settings">
+    <h2>Automatic HTTPS</h2>
+    <p v-if="!acme.enabled" class="muted">
+      Off. To let RustGate get and renew certificates by itself, set <span class="mono">RUSTGATE_ACME_DIRECTORY</span> (for example
+      <span class="mono">letsencrypt</span>) on the controller and restart it. Until then nothing contacts a certificate authority.
+    </p>
+    <template v-else>
+      <p>
+        Certificate authority: <b>{{ acme.directory_label }}</b> <span class="mono small">{{ acme.directory_url }}</span>
+        <span v-if="acme.staging" class="badge warn">test certificates</span>
+      </p>
+      <p class="muted small">
+        Domains must point at this gateway and port 80 must be reachable from the internet (HTTP-01). Certificates renew 30 days before
+        expiry; a renewed certificate goes live with the next publish, like any rotation.
+      </p>
+      <p v-if="acme.ready" class="notice">Ready. Terms accepted {{ dt(acme.account?.agreed_at) }}{{ acme.account?.contact_email ? ` (notices to ${acme.account.contact_email})` : '' }}.</p>
+      <p v-else-if="acme.account" class="warning">The account was created for another certificate authority. Accept the terms again for this one.</p>
+      <form class="stack" @submit.prevent="acceptTerms">
+        <label>Contact e-mail for expiry and policy notices (optional) <input v-model="terms.contact_email" type="email" name="contact_email" /></label>
+        <label class="inline">
+          <input v-model="terms.agree_terms" type="checkbox" name="agree_terms" data-testid="agree-terms" />
+          I accept the certificate authority's terms of service<template v-if="termsUrl(acme.directory_url)">
+            (<a :href="termsUrl(acme.directory_url)!" target="_blank" rel="noopener noreferrer">read them</a>)</template>.
+        </label>
+        <button type="submit" :disabled="!terms.agree_terms" data-testid="accept-terms">{{ acme.ready ? 'Update account' : 'Create account' }}</button>
+      </form>
+    </template>
   </div>
 
   <template v-if="tab === 'webhooks'">

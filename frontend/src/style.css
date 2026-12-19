@@ -98,3 +98,25 @@ button.link-dark { background: none; border: none; color: var(--accent); padding
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .checklist-head { flex-wrap: wrap; }
 }
+
+/* Websites flow (WS-03) */
+a.button { display: inline-block; font: inherit; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: #fff; text-decoration: none; }
+a.button.secondary { background: #fff; color: var(--accent); }
+.row.spread { justify-content: space-between; align-items: center; }
+.steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 12px; flex-wrap: wrap; }
+.steps li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; }
+.steps li.current { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.steps li.done { color: var(--ok); border-color: var(--ok); }
+.wizard { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.3fr); gap: 16px; align-items: start; }
+.editor { display: grid; grid-template-columns: 1fr 320px; gap: 16px; align-items: start; }
+.wizard > *, .editor > * { min-width: 0; }
+@media (max-width: 1100px) { .wizard, .editor { grid-template-columns: 1fr; } }
+.choice { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; cursor: pointer; }
+.choice.active { border-color: var(--accent); background: #f3f7ff; }
+.choice[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.issue { font-size: 13px; margin: 4px 0 0; }
+.issue.error { color: var(--bad); }
+.issue.warning { color: var(--warn); }
+.path-box { border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+.chip { display: inline-block; border: 1px dashed var(--accent); color: var(--accent); border-radius: 999px; padding: 4px 12px; cursor: grab; user-select: none; background: #fff; }
+.palette { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }

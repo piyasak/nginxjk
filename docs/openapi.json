@@ -10,6 +10,204 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/acme": {
+      "get": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "get_acme",
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "put_acme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcmeTerms"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/acme/orders": {
+      "get": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "list_orders",
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AcmeOrder"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "create_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeOrder"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/acme/orders/{id}": {
+      "get": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "get_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -2554,6 +2752,232 @@
         }
       }
     },
+    "/api/v1/sites": {
+      "get": {
+        "tags": [
+          "sites"
+        ],
+        "operationId": "list_sites",
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sites"
+        ],
+        "operationId": "apply_site",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteSaved"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sites"
+        ],
+        "operationId": "delete_site",
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "query",
+            "description": "The site's `digest` from GET.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sites/check": {
+      "post": {
+        "tags": [
+          "sites"
+        ],
+        "operationId": "check_site",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteCheck"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sites/{host}": {
+      "get": {
+        "tags": [
+          "sites"
+        ],
+        "operationId": "get_site",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Site"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/soc/metrics": {
       "get": {
         "tags": [
@@ -2858,6 +3282,163 @@
           }
         }
       },
+      "AcmeAccountView": {
+        "type": "object",
+        "required": [
+          "agreed_at",
+          "matches_directory"
+        ],
+        "properties": {
+          "agreed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "contact_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matches_directory": {
+            "type": "boolean",
+            "description": "False when the account was made for another CA than the one configured now."
+          }
+        }
+      },
+      "AcmeOrder": {
+        "type": "object",
+        "required": [
+          "id",
+          "gateway_id",
+          "hosts",
+          "purpose",
+          "status",
+          "step",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "certificate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The CA's explanation (untrusted text, shown as data)."
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`acme_unreachable`, `acme_rate_limited`, `acme_name_rejected`, `acme_gateway_unavailable`, `acme_failed`."
+          },
+          "gateway_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "`issue` or `renew`."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `valid` or `failed`."
+          },
+          "step": {
+            "type": "string",
+            "description": "`queued`, `ordering`, `validating`, `issuing`, `storing`, `done`."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AcmeStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "staging",
+          "ready"
+        ],
+        "properties": {
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AcmeAccountView"
+              }
+            ]
+          },
+          "directory_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example \"Let's Encrypt\"."
+          },
+          "directory_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "`RUSTGATE_ACME_DIRECTORY` is set."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Terms of service and account are in place: orders can be placed."
+          },
+          "staging": {
+            "type": "boolean",
+            "description": "Test CA: certificates are not trusted by browsers."
+          }
+        }
+      },
+      "AcmeTerms": {
+        "type": "object",
+        "required": [
+          "agree_terms"
+        ],
+        "properties": {
+          "agree_terms": {
+            "type": "boolean",
+            "description": "Must be true: the administrator accepts the CA's terms of service."
+          },
+          "contact_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional address the CA may use for expiry and policy notices."
+          }
+        }
+      },
       "Alert": {
         "type": "object",
         "required": [
@@ -3077,6 +3658,43 @@
             "items": {
               "$ref": "#/components/schemas/CreatedRoute"
             }
+          }
+        }
+      },
+      "ApplySummary": {
+        "type": "object",
+        "required": [
+          "routes_created",
+          "routes_updated",
+          "routes_archived",
+          "pools_created",
+          "pools_updated",
+          "pools_archived"
+        ],
+        "properties": {
+          "pools_archived": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pools_created": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pools_updated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "routes_archived": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "routes_created": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "routes_updated": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -3321,6 +3939,7 @@
           "id",
           "gateway_id",
           "name",
+          "source",
           "version",
           "subject",
           "issuer",
@@ -3375,6 +3994,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "source": {
+            "type": "string",
+            "description": "`upload` or `acme` (issued and renewed automatically)."
           },
           "subject": {
             "type": "string"
@@ -3699,6 +4322,28 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "CreateOrder": {
+        "type": "object",
+        "required": [
+          "hosts"
+        ],
+        "properties": {
+          "gateway_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domain names the certificate must cover (DNS must point at the gateway, port 80 open)."
           }
         }
       },
@@ -6034,6 +6679,31 @@
           }
         }
       },
+      "PlannedPath": {
+        "type": "object",
+        "required": [
+          "prefix",
+          "servers"
+        ],
+        "properties": {
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Policy": {
         "type": "object",
         "required": [
@@ -7380,6 +8050,377 @@
           }
         }
       },
+      "Site": {
+        "type": "object",
+        "required": [
+          "gateway_id",
+          "host",
+          "status",
+          "https_only",
+          "paths",
+          "digest"
+        ],
+        "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SiteCertificate"
+              }
+            ]
+          },
+          "digest": {
+            "type": "string",
+            "description": "Opaque version of the site; send it back as `base_digest` when saving."
+          },
+          "gateway_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "host": {
+            "type": "string"
+          },
+          "https_only": {
+            "type": "boolean"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SitePath"
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "`live`: the active revision serves exactly this; `changed`: live but edited since;\n`draft`: never published."
+          }
+        }
+      },
+      "SiteCertificate": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source",
+          "sans",
+          "not_after",
+          "covers_host"
+        ],
+        "properties": {
+          "covers_host": {
+            "type": "boolean",
+            "description": "Whether one of the certificate names covers the site's host."
+          },
+          "expiry_alert_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "`upload` or `acme` (automatic)."
+          }
+        }
+      },
+      "SiteCheck": {
+        "type": "object",
+        "required": [
+          "ok",
+          "exists",
+          "issues",
+          "paths"
+        ],
+        "properties": {
+          "exists": {
+            "type": "boolean",
+            "description": "A site with this host already exists on the gateway."
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Normalized host, when valid."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteIssue"
+            }
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "No errors: the site can be saved."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedPath"
+            }
+          }
+        }
+      },
+      "SiteInput": {
+        "type": "object",
+        "required": [
+          "host",
+          "paths"
+        ],
+        "properties": {
+          "base_digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `digest` from GET; required to change an existing site, absent to create one."
+          },
+          "certificate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "gateway_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "host": {
+            "type": "string",
+            "description": "Domain name, for example `shop.example.com`. A pasted URL is accepted."
+          },
+          "https_only": {
+            "type": "boolean",
+            "description": "Redirect plain HTTP to HTTPS (needs a certificate)."
+          },
+          "original_host": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The site's current host when renaming it; requires `base_digest`."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SitePathInput"
+            }
+          }
+        }
+      },
+      "SiteIssue": {
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "field",
+          "message",
+          "params"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "description": "Field path such as `host`, `certificate_id`, `paths[1].servers[0]`."
+          },
+          "message": {
+            "type": "string",
+            "description": "English fallback; the console translates by `code` and `params`."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "severity": {
+            "type": "string",
+            "description": "`error` blocks saving. `warning` saves, but going live may need an administrator."
+          }
+        }
+      },
+      "SiteList": {
+        "type": "object",
+        "required": [
+          "gateway_id",
+          "environment",
+          "sites",
+          "pending_removals"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "gateway_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pending_removals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts that are still served by the active revision but no longer have drafts:\nthey stop being served at the next go-live."
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Site"
+            }
+          }
+        }
+      },
+      "SitePath": {
+        "type": "object",
+        "required": [
+          "route_id",
+          "prefix",
+          "pool_id",
+          "pool_name",
+          "pool_kind",
+          "servers",
+          "strip_prefix",
+          "websocket",
+          "enabled",
+          "network_warnings"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "network_warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkWarning"
+            },
+            "description": "Servers the gateway would refuse today, with the network an administrator could approve."
+          },
+          "pool_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pool_kind": {
+            "type": "string",
+            "description": "`static` (servers listed here) or `swarm` (servers come from a Swarm service)."
+          },
+          "pool_name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Servers as `http://host:port` or `https://host:port`. Empty for Swarm pools."
+          },
+          "strip_prefix": {
+            "type": "boolean"
+          },
+          "websocket": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SitePathInput": {
+        "type": "object",
+        "required": [
+          "prefix"
+        ],
+        "properties": {
+          "pool_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Use an existing pool (for example a Swarm service) instead of `servers`."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Path prefix, `/` for everything."
+          },
+          "route_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Existing route of the site to update; omit for a new path."
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where requests go: `http://10.0.0.5:8080`, `https://app.internal`, `10.0.0.5:8080`."
+          },
+          "strip_prefix": {
+            "type": "boolean"
+          },
+          "websocket": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SiteSaved": {
+        "type": "object",
+        "required": [
+          "site",
+          "summary",
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteIssue"
+            },
+            "description": "Warnings that remain (for example servers waiting for network approval)."
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ApplySummary"
+          }
+        }
+      },
       "SocMetrics": {
         "type": "object",
         "required": [
@@ -8013,6 +9054,12 @@
     },
     {
       "name": "imports"
+    },
+    {
+      "name": "sites"
+    },
+    {
+      "name": "acme"
     }
   ]
 }

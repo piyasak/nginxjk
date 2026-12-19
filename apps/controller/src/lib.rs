@@ -47,6 +47,10 @@ pub async fn build_state(cfg: Config, clock: Arc<dyn Clock>) -> anyhow::Result<A
     let key = DbSecretStore::load_key(&cfg.master_key_file)?;
     let secrets: Arc<dyn SecretStore> = Arc::new(DbSecretStore::new(db.clone(), key));
     let token = read_token_file(&cfg.proxy_admin_token_file)?;
+    match services::acme::directory(&cfg)? {
+        Some(d) => tracing::info!(directory = %d.url, staging = d.staging, "automatic HTTPS: ACME enabled"),
+        None => tracing::info!("automatic HTTPS: off (RUSTGATE_ACME_DIRECTORY not set)"),
+    }
     let admin_ca = match &cfg.proxy_admin_ca_file {
         Some(p) => Some(std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?),
         None => None,

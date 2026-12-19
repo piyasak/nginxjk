@@ -4,7 +4,7 @@
 use axum::extract::{Multipart, Query, State};
 use axum::response::Response;
 use axum::Json;
-use rustgate_domain::cert::{expiry_alert_level, validate_upload, CertError};
+use rustgate_domain::cert::{expiry_alert_level, validate_upload, CertError, CertInfo};
 use rustgate_domain::roles::{Permission, ResourceScope};
 use serde::Serialize;
 use serde_json::json;
@@ -29,6 +29,8 @@ pub struct CertificateView {
     pub id: Uuid,
     pub gateway_id: Uuid,
     pub name: String,
+    /// `upload` or `acme` (issued and renewed automatically).
+    pub source: String,
     pub version: i64,
     pub subject: String,
     pub issuer: String,
@@ -51,7 +53,7 @@ pub async fn list_certificates(
     let gw = gateway_or_default(&state, q.gateway_id).await?;
     authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(gw.id), "certificates.list", "certificate", None).await?;
     let mut rows: Vec<CertificateView> = sqlx::query_as(
-        "SELECT c.id, c.gateway_id, c.name, v.version, v.subject, v.issuer, v.sans, v.fingerprint_sha256, v.not_before, v.not_after
+        "SELECT c.id, c.gateway_id, c.name, c.source, v.version, v.subject, v.issuer, v.sans, v.fingerprint_sha256, v.not_before, v.not_after
          FROM certificates c JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version
          WHERE c.gateway_id = $1 AND c.archived_at IS NULL ORDER BY c.name",
     )
@@ -150,28 +152,78 @@ pub async fn upload_certificate(State(state): State<AppState>, p: Principal, mut
         CertError::HostNotCovered(_) => ApiError::invalid("hosts", e.to_string()),
         _ => ApiError::invalid("certificate", e.to_string()),
     })?;
-    // Store the key encrypted, outside the metadata transaction's response path.
-    let secret_id = state.secrets.put("certificate_key", key.as_bytes()).await?;
+    let action = if cert_id.is_some() { "certificates.rotate" } else { "certificates.upload" };
+    let (id, _) = store_version(
+        &state,
+        NewVersion {
+            gateway_id: gw.id,
+            certificate_id: cert_id,
+            name,
+            info: &info,
+            cert_pem: &cert,
+            key_pem: &key,
+            source: "upload",
+            acme_hosts: None,
+            actor: Some((p.user_id, &p.username)),
+            action,
+        },
+    )
+    .await?;
+    let view: CertificateView = sqlx::query_as(
+        "SELECT c.id, c.gateway_id, c.name, c.source, v.version, v.subject, v.issuer, v.sans, v.fingerprint_sha256, v.not_before, v.not_after
+         FROM certificates c JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version WHERE c.id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(created(view))
+}
+
+/// A validated certificate version to store. The key is encrypted before the metadata
+/// transaction; the response never contains it.
+pub(crate) struct NewVersion<'a> {
+    pub gateway_id: Uuid,
+    /// Existing certificate to rotate; `None` creates a certificate.
+    pub certificate_id: Option<Uuid>,
+    pub name: Option<String>,
+    pub info: &'a CertInfo,
+    pub cert_pem: &'a str,
+    pub key_pem: &'a str,
+    pub source: &'a str,
+    pub acme_hosts: Option<&'a [String]>,
+    /// `None` for the controller itself (automatic renewal).
+    pub actor: Option<(Uuid, &'a str)>,
+    pub action: &'a str,
+}
+
+pub(crate) async fn store_version(state: &AppState, v: NewVersion<'_>) -> ApiResult<(Uuid, i64)> {
+    let secret_id = state.secrets.put("certificate_key", v.key_pem.as_bytes()).await?;
     let mut tx = state.db.begin().await?;
-    let (id, version) = match cert_id {
+    let (id, version) = match v.certificate_id {
         Some(cid) => {
-            let row: Option<(i64,)> = sqlx::query_as("UPDATE certificates SET current_version = current_version + 1, version = version + 1 WHERE id = $1 AND gateway_id = $2 AND archived_at IS NULL RETURNING current_version")
-                .bind(cid)
-                .bind(gw.id)
-                .fetch_optional(&mut *tx)
-                .await?;
+            let row: Option<(i64,)> = sqlx::query_as(
+                "UPDATE certificates SET current_version = current_version + 1, version = version + 1
+                 WHERE id = $1 AND gateway_id = $2 AND archived_at IS NULL RETURNING current_version",
+            )
+            .bind(cid)
+            .bind(v.gateway_id)
+            .fetch_optional(&mut *tx)
+            .await?;
             (cid, row.ok_or_else(|| ApiError::not_found("certificate"))?.0)
         }
         None => {
             let id = Uuid::new_v4();
-            let display = name
+            let display = v
+                .name
                 .clone()
                 .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| info.sans.first().cloned().unwrap_or_else(|| "certificate".into()));
-            sqlx::query("INSERT INTO certificates (id, gateway_id, name, current_version) VALUES ($1,$2,$3,1)")
+                .unwrap_or_else(|| v.info.sans.first().cloned().unwrap_or_else(|| "certificate".into()));
+            sqlx::query("INSERT INTO certificates (id, gateway_id, name, current_version, source, acme_hosts) VALUES ($1,$2,$3,1,$4,$5)")
                 .bind(id)
-                .bind(gw.id)
+                .bind(v.gateway_id)
                 .bind(display)
+                .bind(v.source)
+                .bind(v.acme_hosts)
                 .execute(&mut *tx)
                 .await?;
             (id, 1)
@@ -184,31 +236,29 @@ pub async fn upload_certificate(State(state): State<AppState>, p: Principal, mut
     .bind(Uuid::new_v4())
     .bind(id)
     .bind(version)
-    .bind(&info.subject)
-    .bind(&info.issuer)
-    .bind(&info.sans)
-    .bind(&info.fingerprint_sha256)
-    .bind(info.not_before)
-    .bind(info.not_after)
-    .bind(&cert)
+    .bind(&v.info.subject)
+    .bind(&v.info.issuer)
+    .bind(&v.info.sans)
+    .bind(&v.info.fingerprint_sha256)
+    .bind(v.info.not_before)
+    .bind(v.info.not_after)
+    .bind(v.cert_pem)
     .bind(secret_id)
-    .bind(p.user_id)
+    .bind(v.actor.map(|a| a.0))
     .execute(&mut *tx)
     .await?;
-    Audit::new(if cert_id.is_some() { "certificates.rotate" } else { "certificates.upload" }, "certificate", "succeeded")
-        .actor(p.user_id, &p.username)
-        .resource(id)
-        .details(json!({"version": version, "fingerprint": info.fingerprint_sha256, "sans": info.sans, "not_after": info.not_after}))
-        .write(&mut *tx)
-        .await?;
+    let mut audit = Audit::new(v.action, "certificate", "succeeded").resource(id).details(json!({
+        "version": version,
+        "source": v.source,
+        "fingerprint": v.info.fingerprint_sha256,
+        "sans": v.info.sans,
+        "not_after": v.info.not_after,
+    }));
+    if let Some((uid, name)) = v.actor {
+        audit = audit.actor(uid, name);
+    }
+    audit.scope(json!({"gateway_id": v.gateway_id})).write(&mut *tx).await?;
     tx.commit().await?;
     state.publish("certificates", Some(id.to_string()));
-    let view: CertificateView = sqlx::query_as(
-        "SELECT c.id, c.gateway_id, c.name, v.version, v.subject, v.issuer, v.sans, v.fingerprint_sha256, v.not_before, v.not_after
-         FROM certificates c JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version WHERE c.id = $1",
-    )
-    .bind(id)
-    .fetch_one(&state.db)
-    .await?;
-    Ok(created(view))
+    Ok((id, version))
 }

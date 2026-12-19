@@ -199,6 +199,11 @@ pub struct Env {
 }
 
 pub async fn start(profile: &str) -> Option<Env> {
+    start_with(profile, &[]).await
+}
+
+/// Like `start`, with extra controller flags (for example the ACME directory).
+pub async fn start_with(profile: &str, extra: &[String]) -> Option<Env> {
     rustgate_pqtls::install_default();
     let (_pool, url) = rustgate_storage::testing::fresh_db().await?;
     let tmp = tempfile::tempdir().unwrap();
@@ -210,7 +215,7 @@ pub async fn start(profile: &str) -> Option<Env> {
     std::fs::write(&webhook_ca, &webhook_cert.0).unwrap();
     let console_port = free_port();
     let agent_port = free_port();
-    let cfg = Config::parse_from([
+    let mut args: Vec<String> = [
         "rustgate-controller",
         "--database-url",
         &url,
@@ -236,7 +241,12 @@ pub async fn start(profile: &str) -> Option<Env> {
         "localhost",
         "--webhook-ca-file",
         webhook_ca.to_str().unwrap(),
-    ]);
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    args.extend(extra.iter().cloned());
+    let cfg = Config::parse_from(args);
     let state = rustgate_controller::build_state(cfg, Arc::new(rustgate_controller::clock::SystemClock)).await.unwrap();
     rustgate_controller::spawn_background(&state);
     let l = tokio::net::TcpListener::bind(("127.0.0.1", console_port)).await.unwrap();

@@ -66,6 +66,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: Body, headers?: Record<string, string>) => request<T>('POST', path, body ?? {}, headers),
   patch: <T>(path: string, body: Body, etag?: string) => request<T>('PATCH', path, body, etag ? { 'if-match': etag } : {}),
+  put: <T>(path: string, body: Body) => request<T>('PUT', path, body),
   del: <T>(path: string) => request<T>('DELETE', path),
 }
 
