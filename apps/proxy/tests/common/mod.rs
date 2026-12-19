@@ -24,6 +24,7 @@ pub fn free_port() -> u16 {
 }
 
 pub fn client() -> reqwest::Client {
+    rustgate_pqtls::install_default();
     reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(10)).build().unwrap()
 }
 
@@ -130,6 +131,24 @@ impl Proxy {
     }
 
     pub async fn start_in(dir: PathBuf) -> Proxy {
+        Self::start_in_with(dir, &[], false).await
+    }
+
+    /// Start with extra CLI arguments. With `access_log`, stdout (JSON log at
+    /// `info`) goes to `<dir>/proxy.log` so tests can inspect access entries.
+    pub async fn start_with(extra: &[&str], access_log: bool) -> Proxy {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let mut p = Self::start_in_with(dir, extra, access_log).await;
+        p._tmp = Some(tmp);
+        p
+    }
+
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(self.dir.join("proxy.log")).unwrap_or_default()
+    }
+
+    pub async fn start_in_with(dir: PathBuf, extra: &[&str], access_log: bool) -> Proxy {
         let token_file = dir.join("token");
         std::fs::write(&token_file, TOKEN).unwrap();
         let http: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
@@ -150,16 +169,21 @@ impl Proxy {
                 "--threads",
                 "2",
             ])
-            .env("RUST_LOG", "warn")
-            .stdout(Stdio::null())
+            .args(extra)
+            .env("RUST_LOG", if access_log { "warn,access=info" } else { "warn" })
+            .stdout(if access_log { Stdio::from(std::fs::File::create(dir.join("proxy.log")).unwrap()) } else { Stdio::null() })
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
         let p = Proxy { child, http, https, admin, dir, _tmp: None };
+        let admin_tls = extra.contains(&"--admin-tls-cert");
         for _ in 0..100 {
-            if client().get(format!("http://{}/healthz", p.admin)).send().await.is_ok()
-                && tokio::net::TcpStream::connect(p.http).await.is_ok()
-            {
+            let admin_up = if admin_tls {
+                tokio::net::TcpStream::connect(p.admin).await.is_ok()
+            } else {
+                client().get(format!("http://{}/healthz", p.admin)).send().await.is_ok()
+            };
+            if admin_up && tokio::net::TcpStream::connect(p.http).await.is_ok() {
                 return p;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;

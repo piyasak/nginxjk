@@ -8,9 +8,9 @@ Commands assume the repository root.
 | Component | Listens | Place it on |
 |---|---|---|
 | Controller console/API | `RUSTGATE_LISTEN` (8088) | management network, behind a TLS terminator for anything beyond loopback |
-| Controller agent listener | `RUSTGATE_AGENT_LISTEN` (8443, mTLS) | network reachable by Swarm managers and Falco nodes only |
+| Controller agent listener | `RUSTGATE_AGENT_LISTEN` (8443, mTLS 1.3, X25519MLKEM768 only) | network reachable by Swarm managers and Falco nodes only |
 | Proxy data plane | `RUSTGATE_PROXY_HTTP` / `_HTTPS` | public or edge network |
-| Proxy admin API | `RUSTGATE_PROXY_ADMIN` (9180, bearer token) | private management network only, never published |
+| Proxy admin API | `RUSTGATE_PROXY_ADMIN` (9180, TLS 1.3 X25519MLKEM768 only + bearer token) | private management network only, never published |
 | PostgreSQL | 5432 | data network reachable only by the controller |
 | Agent | outbound only | a Swarm manager host. It needs the manager API endpoint |
 | Collector | outbound only | each node running Falco |
@@ -20,7 +20,7 @@ No component mounts a Docker socket. The agent connects only to the endpoint giv
 
 ## 2. First start
 
-1. Create the secrets with `scripts/gen-secrets.sh`. This writes the master key, the proxy admin token and the database password.
+1. Create the secrets with `scripts/gen-secrets.sh`. This writes the master key, the proxy admin token, the database password and the proxy admin TLS files (section 4b).
    The master key encrypts certificate private keys, webhook signing secrets and the internal CA key. Store it with your database backups: without it those secrets cannot be decrypted.
 2. Start the services. The controller applies migrations automatically at start-up.
 3. Create the first administrator. Bootstrap is accepted only from loopback, and only while no user exists.
@@ -87,6 +87,37 @@ What maps, in short:
 | `allow`/`deny`, `limit_req` + `limit_req_zone` | policy allow/deny lists and rate/burst (nginx is first-match, RustGate is deny-wins: overlaps are flagged) |
 | regex locations or `server_name`, wildcards, `$variables` in `proxy_pass`, path rewrites, `return`/`root`/`fastcgi_pass`, `backup` servers | not imported, with the reason shown |
 
+## 4b. Post-quantum TLS (ML-KEM-768)
+
+Every TLS link uses the hybrid key exchange `X25519MLKEM768` (D-020).
+
+| Link | Policy | Setting |
+|---|---|---|
+| Agent and collector → controller | PQ-only (TLS 1.3) | always |
+| Controller → proxy admin API | PQ-only (TLS 1.3) | `https://` admin URL + `RUSTGATE_PROXY_ADMIN_CA_FILE` |
+| Clients → proxy HTTPS | PQ-preferred, classical fallback | `RUSTGATE_PROXY_TLS_KX=pq-preferred` (default) or `pq-only` |
+| Proxy → upstreams, health checks, pool probe, webhooks | PQ-preferred | always |
+
+**Admin link.** `scripts/gen-secrets.sh` already creates `admin-ca.pem`, `admin-tls.pem` and `admin-tls.key` for Compose. For binaries:
+
+```bash
+scripts/gen-admin-tls.sh /etc/rustgate proxy.internal 10.0.5.10
+```
+
+Give the proxy `--admin-tls-cert`/`--admin-tls-key` (`RUSTGATE_PROXY_ADMIN_TLS_CERT`/`_KEY`). Give the controller `RUSTGATE_PROXY_ADMIN_URL=https://proxy.internal:9180` and `RUSTGATE_PROXY_ADMIN_CA_FILE=/etc/rustgate/admin-ca.pem`. The names must match the certificate. The controller refuses plain `http://` to a non-loopback proxy unless `RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN=true`.
+
+To rotate, delete the three files, rerun the script, then restart the proxy and the controller. The files hold no state, so they need no backup.
+
+**Public HTTPS.** The access log records `tls_group` for each request. Before switching to `pq-only`, check how many clients still fall back:
+
+```bash
+jq -r 'select(.target=="access") | .fields.tls_group' proxy.log | sort | uniq -c
+```
+
+`pq-only` refuses every client that does not offer ML-KEM, including all TLS 1.2 clients.
+
+Certificates stay ECDSA/RSA. Only the key exchange is post-quantum.
+
 ## 5. Migrations
 
 - Migrations live in `migrations/` and are embedded in the controller binary. They are applied in order at every start (`sqlx` migrator, recorded in `_sqlx_migrations`).
@@ -131,7 +162,7 @@ To restore into an isolated environment:
 1. Take a backup (section 6).
 2. Upgrade the proxy first. It accepts snapshots from the current controller.
 3. Upgrade the controller, which applies migrations on start.
-4. Upgrade the agents and collectors.
+4. Upgrade the agents and collectors. Builds from before D-020 offer no ML-KEM and are refused by the agent listener, so upgrade them in the same window.
 5. If anything fails, restore the backup and redeploy the previous images. Migrations have no down scripts.
 
 ## 8. Health, monitoring and troubleshooting
@@ -149,4 +180,6 @@ To restore into an isolated environment:
 | Execute returns 409 `drift` | The resource changed after approval. Create a new change |
 | Propose or execute returns 409 `inventory_stale` or `quorum_blocked` | The agent is not reporting, or manager quorum is at risk. Restore connectivity first |
 | Login returns 429 | Throttling: 5 failures per user or 20 per source in 15 minutes |
+| Controller exits with `plain HTTP to a non-loopback host` | Use `https://` and set `RUSTGATE_PROXY_ADMIN_CA_FILE` (section 4b) |
+| Proxy log `admin TLS handshake refused` or `agent TLS handshake refused` | The peer offers no X25519MLKEM768, or trusts the wrong CA. Upgrade it, or check the CA file and the certificate names |
 | Webhook deliveries `exhausted` | The host must be HTTPS and in `RUSTGATE_WEBHOOK_ALLOWLIST`. Use **Retry** after fixing it |

@@ -59,7 +59,8 @@ async fn start_controller_process(dir: &std::path::Path, url: &str, proxy: &Prox
     let port = free_port();
     let child = Command::new(bin)
         .args(["--database-url", url, "--listen", &format!("127.0.0.1:{port}"), "--agent-listen", &format!("127.0.0.1:{}", free_port())])
-        .args(["--master-key-file", key.to_str().unwrap(), "--proxy-admin-url", &format!("http://{}", proxy.admin)])
+        .args(["--master-key-file", key.to_str().unwrap(), "--proxy-admin-url", &proxy.admin_url()])
+        .args(["--proxy-admin-ca-file", proxy.admin_ca.to_str().unwrap()])
         .args(["--proxy-admin-token-file", dir.join("proxy-token").to_str().unwrap(), "--profile", "pilot"])
         .args(["--cookie-secure", "false", "--proxy-poll-secs", "1"])
         .env("RUST_LOG", "warn")

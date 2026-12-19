@@ -1,6 +1,7 @@
 //! Private admin listener used by the controller: stage certificates, activate
 //! snapshots and report observed state. Requires a bearer token; must only be bound on
-//! the private admin network.
+//! the private admin network. With a certificate configured it serves TLS 1.3 with
+//! the X25519MLKEM768 hybrid only (D-020): the controller is the only client.
 
 use std::sync::Arc;
 
@@ -84,5 +85,52 @@ async fn put_certificate(State(st): State<Arc<ProxyState>>, headers: HeaderMap, 
     match st.install_cert(&m, true) {
         Ok(fp) => (StatusCode::OK, Json(serde_json::json!({"id": m.id, "version": m.version, "fingerprint_sha256": fp}))).into_response(),
         Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(e)).into_response(),
+    }
+}
+
+/// Serve the admin router over TLS until `shutdown` resolves. Each handshake runs in its
+/// own task with a timeout, so a slow or non-PQ peer cannot stall other connections.
+pub async fn serve_tls(
+    listener: tokio::net::TcpListener,
+    app: Router,
+    tls: rustls::ServerConfig,
+    shutdown: impl std::future::Future<Output = ()>,
+) {
+    use hyper_util::rt::{TokioExecutor, TokioIo};
+    use hyper_util::service::TowerToHyperService;
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
+    tokio::pin!(shutdown);
+    loop {
+        let (tcp, addr) = tokio::select! {
+            r = listener.accept() => match r {
+                Ok(x) => x,
+                Err(e) => {
+                    tracing::warn!(error = %e, "admin accept failed");
+                    continue;
+                }
+            },
+            _ = &mut shutdown => return,
+        };
+        let acceptor = acceptor.clone();
+        let app = app.clone();
+        tokio::spawn(async move {
+            let tls = match tokio::time::timeout(std::time::Duration::from_secs(10), acceptor.accept(tcp)).await {
+                Ok(Ok(t)) => t,
+                Ok(Err(e)) => {
+                    // includes peers that offer no ML-KEM-768 group
+                    tracing::info!(%addr, error = %e, "admin TLS handshake refused");
+                    return;
+                }
+                Err(_) => return,
+            };
+            let group = rustgate_pqtls::group_name(tls.get_ref().1.negotiated_key_exchange_group().map(|g| g.name()));
+            tracing::debug!(%addr, kx_group = %group, "admin TLS session");
+            let svc = TowerToHyperService::new(app);
+            if let Err(e) =
+                hyper_util::server::conn::auto::Builder::new(TokioExecutor::new()).serve_connection(TokioIo::new(tls), svc).await
+            {
+                tracing::debug!(%addr, error = %e, "admin connection ended with error");
+            }
+        });
     }
 }

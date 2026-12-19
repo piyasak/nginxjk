@@ -31,16 +31,24 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
   - H3: menu and scrolling tables under 760 px.
   - M1: the username `pattern` now compiles under the `v` flag.
   - Re-captured on fresh stacks into `docs/ux/first-run/img/after-*`. M2–M6 and L1–L4 are still open.
+- Post-quantum TLS (PQ-01..PQ-04, D-020; requested after M5). The user chose the hybrid X25519MLKEM768, PQ-preferred with classical fallback for public HTTPS, and TLS on the admin link.
+  - New `crates/pqtls` holds the pq-only and pq-preferred policies. rustls moved from ring to aws-lc-rs, and every binary installs pq-preferred as the process default.
+  - Agent and collector mTLS is PQ-only.
+  - The proxy's vendored OpenSSL 3.6.3 sets the groups on the public listener (`--tls-kx`) and on upstreams, and the access log gains `tls_group`.
+  - The controller → proxy admin API is now PQ-only TLS (`--admin-tls-cert/key`, `RUSTGATE_PROXY_ADMIN_CA_FILE`, `scripts/gen-admin-tls.sh`). Plain HTTP is refused off loopback, and the healthcheck is pinned TLS.
+  - Compose, the local stack and the controller test harness all run the TLS link.
+  - Notes: OpenSSL logs the classical group as `x25519` (lower case). The first `make restore-drill` attempt failed because port 38088, which is inside the Linux ephemeral range, was briefly in use; the rerun passed.
 
-## Last full verification (2026-12-19)
+## Last full verification (2026-12-19, after D-020)
 
 | Command | Result |
 |---|---|
 | `make lint` (fmt, clippy -D warnings, vue-tsc, eslint) | pass |
-| `make test` | Rust: 121 passed, 1 ignored (live Swarm, by design), including 16 nginx-import tests and 2 UX-01 tests. Frontend: 40 passed |
-| `make e2e` | 10 Playwright workflows passed, including `IM-01` and `UX-01` |
+| `make test` | Rust: 134 passed, 1 ignored (live Swarm, by design), including 13 new PQ tests (6 pqtls unit, 1 agent listener, 5 proxy `pq_tls`, 1 admin-link unit), 16 nginx-import tests and 2 UX-01 tests. Frontend: 40 passed |
+| `make e2e` | 10 Playwright workflows passed, including `IM-01` and `UX-01`, with the stack on the PQ-only admin link |
 | `make check-openapi` | regeneration is stable; no drift once committed |
-| `make restore-drill` | pass; restore to serving in 0.78 s |
+| `make restore-drill` | pass; restore to serving in 1.23 s (pilot profile, PQ-only admin link) |
+| `docker compose -f deploy/compose.yaml config -q` with `DOCKER_HOST` pointed at a missing socket | pass (parsed offline; no daemon contacted) |
 | `scripts/test-swarm.sh` without lab configuration | refuses with exit 2, as intended |
 
 ## Blocked or not run, and how to finish
@@ -51,6 +59,8 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 | Docker image build and Compose run | Docker deliberately not contacted | `make compose-demo`, then the README checks |
 | Full-size section 7 gates | Takes about 12 minutes; the scaled versions pass | `make qg-full` |
 | Proxy performance gate | Needs a dedicated 4 vCPU / 8 GiB host | See `docs/pilot-report.md` |
+| Real-browser ML-KEM interop on the public listener | Only rustls clients with explicit groups were used | Open `https://<host>:8443` in current Chrome or Firefox and check `tls_group` in the proxy access log |
+| PostgreSQL over TLS with ML-KEM | The local database has no TLS | Point `RUSTGATE_DATABASE_URL` with `sslmode=require` at PostgreSQL built with OpenSSL 3.5+ |
 | Live Falco and Docker events | No Falco daemon here | `rustgate-collector run --input /var/log/falco/events.json` on a lab node |
 
 ## Next tasks
@@ -59,4 +69,5 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 2. Close the console gaps: Overview filters and totals, the topology side panel, loading and retry states, an accessibility pass.
 3. Run the performance gate on the pilot host.
 4. Remaining first-run UX findings in `docs/ux/first-run/` (M2–M6, L1–L4; H1–H3 and M1 are done): an empty-pool hint on Routes, a publish step bar and post-publish test hint, clearer probe outcome, labelled grant controls, grouped import warnings. From `docs/user-journey.md`: a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
-5. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.
+5. Post-quantum follow-ups: client-certificate authentication on the admin link (it still uses a bearer token), ML-DSA certificates once clients support them, and a console indicator for the share of public connections that negotiated `X25519MLKEM768`.
+6. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.

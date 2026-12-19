@@ -47,6 +47,21 @@ pub async fn build_state(cfg: Config, clock: Arc<dyn Clock>) -> anyhow::Result<A
     let key = DbSecretStore::load_key(&cfg.master_key_file)?;
     let secrets: Arc<dyn SecretStore> = Arc::new(DbSecretStore::new(db.clone(), key));
     let token = read_token_file(&cfg.proxy_admin_token_file)?;
+    let admin_ca = match &cfg.proxy_admin_ca_file {
+        Some(p) => Some(std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?),
+        None => None,
+    };
+    match services::gateway_client::admin_link(&cfg.proxy_admin_url, admin_ca.is_some(), cfg.allow_plaintext_proxy_admin)? {
+        services::gateway_client::AdminLink::PqTls => {
+            tracing::info!(url = %cfg.proxy_admin_url, "proxy admin link: TLS 1.3, X25519MLKEM768 only")
+        }
+        services::gateway_client::AdminLink::PlainLoopback => {
+            tracing::info!(url = %cfg.proxy_admin_url, "proxy admin link: plain HTTP on loopback")
+        }
+        services::gateway_client::AdminLink::PlainAllowed => {
+            tracing::warn!(url = %cfg.proxy_admin_url, "proxy admin link: plain HTTP to another host (RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN)")
+        }
+    }
     // Seed or update the default gateway endpoint from configuration.
     sqlx::query(
         "INSERT INTO gateways (id, name, environment, proxy_admin_url) VALUES ($1, $2, 'development', $3)
@@ -69,7 +84,7 @@ pub async fn build_state(cfg: Config, clock: Arc<dyn Clock>) -> anyhow::Result<A
         cfg: Arc::new(cfg),
         clock,
         secrets,
-        gateway_client: Arc::new(HttpGatewayClient::new(token)),
+        gateway_client: Arc::new(HttpGatewayClient::new(token, admin_ca.as_deref())?),
         notifier,
         pki,
         rules: Arc::new(rustgate_rules::RuleConfig::default()),

@@ -53,6 +53,8 @@ chmod 700 "$STACK_DIR"
 umask 077
 [ -f "$STACK_DIR/master.key" ] || openssl rand -hex 32 > "$STACK_DIR/master.key"
 [ -f "$STACK_DIR/proxy-admin-token" ] || openssl rand -hex 32 > "$STACK_DIR/proxy-admin-token"
+# Controller -> proxy admin link: TLS 1.3, X25519MLKEM768 only (D-020).
+RUSTGATE_ADMIN_KEY_MODE=0600 "$ROOT/scripts/gen-admin-tls.sh" "$STACK_DIR" localhost 127.0.0.1 >/dev/null
 for name in a b; do
   mkdir -p "$STACK_DIR/www-$name"
   echo "fixture backend $name" > "$STACK_DIR/www-$name/index.html"
@@ -77,12 +79,19 @@ python3 -m http.server "$BACKEND_B" --bind 127.0.0.1 --directory "$STACK_DIR/www
 
 RUST_LOG="${RUST_LOG:-info}" "$BIN/rustgate-proxy" --http-listen "$PROXY_HTTP" --admin-listen "$PROXY_ADMIN" \
   --state-dir "$STACK_DIR/proxy-state" --admin-token-file "$STACK_DIR/proxy-admin-token" --threads 2 \
+  --admin-tls-cert "$STACK_DIR/admin-tls.pem" --admin-tls-key "$STACK_DIR/admin-tls.key" \
   >"$STACK_DIR/proxy.log" 2>&1 & PIDS+=($!)
-wait_http "http://$PROXY_ADMIN/healthz"
+# Host curl may lack ML-KEM, so probe with the proxy's own pinned-TLS healthcheck.
+for _ in $(seq 1 100); do
+  RUSTGATE_PROXY_ADMIN_TLS_CERT="$STACK_DIR/admin-tls.pem" "$BIN/rustgate-proxy" healthcheck "$PROXY_ADMIN" && break
+  sleep 0.2
+done
+RUSTGATE_PROXY_ADMIN_TLS_CERT="$STACK_DIR/admin-tls.pem" "$BIN/rustgate-proxy" healthcheck "$PROXY_ADMIN" \
+  || { echo "timed out waiting for the proxy admin listener" >&2; exit 1; }
 
 RUST_LOG="${RUST_LOG:-info}" "$BIN/rustgate-controller" --database-url "$DATABASE_URL" --listen "$CONSOLE" \
-  --agent-listen "$AGENT" --master-key-file "$STACK_DIR/master.key" --proxy-admin-url "http://$PROXY_ADMIN" \
-  --proxy-admin-token-file "$STACK_DIR/proxy-admin-token" --static-dir "$STATIC_DIR" --profile "$PROFILE" \
+  --agent-listen "$AGENT" --master-key-file "$STACK_DIR/master.key" --proxy-admin-url "https://$PROXY_ADMIN" \
+  --proxy-admin-ca-file "$STACK_DIR/admin-ca.pem" --proxy-admin-token-file "$STACK_DIR/proxy-admin-token" --static-dir "$STATIC_DIR" --profile "$PROFILE" \
   --cookie-secure false --proxy-poll-secs 2 >"$STACK_DIR/controller.log" 2>&1 & PIDS+=($!)
 wait_http "http://$CONSOLE/readyz"
 

@@ -14,4 +14,6 @@ gen() {
 gen master.key
 gen proxy-admin-token
 gen postgres-password
+# Proxy admin listener certificate (controller -> proxy link, PQ-only TLS 1.3, D-020).
+"$(dirname "$0")/gen-admin-tls.sh" "$DIR" proxy localhost 127.0.0.1
 echo "Back up master.key with the database: encrypted secrets cannot be read without it."

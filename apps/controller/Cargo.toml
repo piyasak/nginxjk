@@ -41,6 +41,7 @@ hyper-util = { workspace = true }
 sqlx = { workspace = true }
 reqwest = { workspace = true }
 rustls = { workspace = true }
+rustgate-pqtls = { workspace = true }
 rustls-pemfile = { workspace = true }
 tokio-rustls = { workspace = true }
 rcgen = { workspace = true }

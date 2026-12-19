@@ -10,6 +10,8 @@ It has four parts:
 
 The console can also import an existing nginx reverse-proxy configuration (**Import nginx**). It shows each site and location mapped from inbound request to outbound pool, with SSL and other settings, and creates the result as drafts. This is an addition beyond P0; see `docs/operations.md` §4a.
 
+Every TLS link uses the hybrid post-quantum key exchange **X25519MLKEM768** (ML-KEM-768 + X25519). Internal links (agents, collectors, controller → proxy admin API) accept nothing else. Public HTTPS prefers it and falls back to classical groups for older clients. See D-020 in `docs/decisions.md` and `docs/operations.md` §4b.
+
 `RustGate-PRD.md` is the product contract (P0). `docs/STATUS.md` records progress and evidence. `docs/test-matrix.md` maps every requirement to its tests.
 
 ## Layout
@@ -29,7 +31,7 @@ The console can also import an existing nginx reverse-proxy configuration (**Imp
 
 ## Prerequisites
 
-- Rust stable (1.97 tested; `rust-toolchain.toml`), plus a C toolchain, cmake, pkg-config and libssl-dev for Pingora
+- Rust stable (1.97 tested; `rust-toolchain.toml`), plus a C toolchain, cmake, pkg-config and libssl-dev for Pingora and aws-lc-rs (OpenSSL itself is vendored at build time)
 - Node.js 22 LTS and npm
 - PostgreSQL 16 server binaries (`initdb`, `pg_ctl`). `scripts/pg-local.sh` runs a disposable instance in `.data/pg` on 127.0.0.1:55432
 - python3 and openssl, used by the scripts
@@ -95,7 +97,7 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 
 ## Documentation
 
-- `docs/operations.md`: operator guide, nginx import (§4a), configuration, migrations, backup and restore, upgrades
+- `docs/operations.md`: operator guide, nginx import (§4a), post-quantum TLS (§4b), configuration, migrations, backup and restore, upgrades
 - `docs/threat-model.md`: assets, trust boundaries, threats and mitigations, residual risk
 - `docs/test-matrix.md`: requirement → test, with live versus fixture evidence marked
 - `docs/pilot-report.md`: section 7 measurements, the restore drill and known limitations
