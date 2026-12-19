@@ -29,7 +29,7 @@ async fn ws01_site_wizard_saves_drafts_that_go_live_and_edit_safely() {
     let b = backend("beta").await;
     let host = "shop.example.test";
     let wizard = json!({
-        "host": format!("https://Shop.Example.test/"),
+        "host": "https://Shop.Example.test/",
         "paths": [
             {"prefix": "/", "servers": [format!("http://{}", a.addr)]},
             {"prefix": "/api/", "servers": [b.addr.to_string()], "strip_prefix": true},
