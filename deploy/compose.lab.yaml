@@ -1,0 +1,23 @@
+# Lab-only overlay for a DISPOSABLE public test machine (docs/lab-testing.md, stage 2).
+# Never use it on a machine that serves anything else.
+#
+#   export RUSTGATE_LAB_PRIVATE_IP=10.0.0.2            # this machine's private address
+#   export RUSTGATE_ACME_DIRECTORY=letsencrypt-staging  # optional: automatic HTTPS
+#   docker compose -f deploy/compose.yaml -f deploy/compose.lab.yaml up -d
+#
+# Adds to compose.yaml:
+#   - the proxy on public ports 80 and 443 (Let's Encrypt HTTP-01 and real browsers);
+#   - the agent mTLS listener on the PRIVATE address only, port 18443, with that address in
+#     its certificate, so an agent on a lab Swarm manager can enroll.
+# The console stays on 127.0.0.1:8088 (no built-in TLS): reach it through an SSH tunnel.
+# Docker-published ports bypass host firewalls such as ufw; use the cloud firewall.
+services:
+  controller:
+    environment:
+      RUSTGATE_AGENT_SERVER_NAMES: controller,localhost,${RUSTGATE_LAB_PRIVATE_IP:?set RUSTGATE_LAB_PRIVATE_IP to this machine's private address}
+    ports:
+      - "${RUSTGATE_LAB_PRIVATE_IP:?set RUSTGATE_LAB_PRIVATE_IP to this machine's private address}:18443:8443"
+  proxy:
+    ports:
+      - "0.0.0.0:80:8080"
+      - "0.0.0.0:443:8443"

@@ -87,7 +87,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 
 ## Next tasks
 
-1. Run the live Swarm test and the Compose stack on a disposable lab, and record the results in the matrix.
+1. Run `docs/lab-testing.md`: stage 1 in GitHub Codespaces (install, images, Compose, single-node Swarm), stage 2 in a disposable cloud lab (Let's Encrypt, 3-manager Swarm with a real agent, browsers, performance, Falco). Record the results table here and in the matrix. The devcontainer and `deploy/compose.lab.yaml` were validated offline only (JSON, script syntax, merged `docker compose config` with no daemon); none of the lab steps have been run yet.
 2. Close the console gaps: Overview filters and totals, the topology side panel, loading and retry states, an accessibility pass.
 3. Run the performance gate on the pilot host.
 4. Remaining first-run UX findings in `docs/ux/first-run/` (M2–M6, L1–L4; H1–H3 and M1 are done): an empty-pool hint on Routes, a publish step bar and post-publish test hint, clearer probe outcome, labelled grant controls, grouped import warnings. From `docs/user-journey.md`: a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
