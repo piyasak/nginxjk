@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/v1/acme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_acme"];
+        put: operations["put_acme"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acme/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_orders"];
+        put?: never;
+        post: operations["create_order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acme/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_order"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -997,6 +1045,54 @@ export interface components {
             job_id: string;
             status: string;
         };
+        AcmeAccountView: {
+            /** Format: date-time */
+            agreed_at: string;
+            contact_email?: string | null;
+            /** @description False when the account was made for another CA than the one configured now. */
+            matches_directory: boolean;
+        };
+        AcmeOrder: {
+            /** Format: uuid */
+            certificate_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The CA's explanation (untrusted text, shown as data). */
+            error?: string | null;
+            /** @description `acme_unreachable`, `acme_rate_limited`, `acme_name_rejected`, `acme_gateway_unavailable`, `acme_failed`. */
+            error_code?: string | null;
+            /** Format: uuid */
+            gateway_id: string;
+            hosts: string[];
+            /** Format: uuid */
+            id: string;
+            /** @description `issue` or `renew`. */
+            purpose: string;
+            /** @description `pending`, `valid` or `failed`. */
+            status: string;
+            /** @description `queued`, `ordering`, `validating`, `issuing`, `storing`, `done`. */
+            step: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AcmeStatus: {
+            account?: null | components["schemas"]["AcmeAccountView"];
+            /** @description For example "Let's Encrypt". */
+            directory_label?: string | null;
+            directory_url?: string | null;
+            /** @description `RUSTGATE_ACME_DIRECTORY` is set. */
+            enabled: boolean;
+            /** @description Terms of service and account are in place: orders can be placed. */
+            ready: boolean;
+            /** @description Test CA: certificates are not trusted by browsers. */
+            staging: boolean;
+        };
+        AcmeTerms: {
+            /** @description Must be true: the administrator accepts the CA's terms of service. */
+            agree_terms: boolean;
+            /** @description Optional address the CA may use for expiry and policy notices. */
+            contact_email?: string | null;
+        };
         Alert: {
             /** Format: uuid */
             cluster_id?: string | null;
@@ -1159,6 +1255,8 @@ export interface components {
             not_before: string;
             routes: string[];
             sans: string[];
+            /** @description `upload` or `acme` (issued and renewed automatically). */
+            source: string;
             subject: string;
             /** Format: int64 */
             version: number;
@@ -1257,6 +1355,12 @@ export interface components {
             owner?: string | null;
             severity: string;
             title: string;
+        };
+        CreateOrder: {
+            /** Format: uuid */
+            gateway_id?: string | null;
+            /** @description Domain names the certificate must cover (DNS must point at the gateway, port 80 open). */
+            hosts: string[];
         };
         CreatePool: {
             /** @description `vip` (service DNS over a shared overlay) or `published` (approved published endpoint). */
@@ -2275,6 +2379,8 @@ export interface components {
             /** Format: date-time */
             not_after: string;
             sans: string[];
+            /** @description `upload` or `acme` (automatic). */
+            source: string;
         };
         SiteCheck: {
             /** @description A site with this host already exists on the gateway. */
@@ -2548,6 +2654,147 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_acme: {
+        parameters: {
+            query?: {
+                gateway_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeStatus"];
+                };
+            };
+        };
+    };
+    put_acme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcmeTerms"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeStatus"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_orders: {
+        parameters: {
+            query?: {
+                gateway_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeOrder"][];
+                };
+            };
+        };
+    };
+    create_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrder"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeOrder"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcmeOrder"];
+                };
+            };
+        };
+    };
     list_alerts: {
         parameters: {
             query?: {

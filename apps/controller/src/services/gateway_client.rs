@@ -67,6 +67,9 @@ pub trait GatewayClient: Send + Sync {
     async fn put_certificate(&self, base_url: &str, m: &CertificateMaterial) -> Result<(), GatewayError>;
     async fn put_snapshot(&self, base_url: &str, env: &SnapshotEnvelope) -> Result<ActivationResult, GatewayError>;
     async fn status(&self, base_url: &str) -> Result<ProxyStatus, GatewayError>;
+    /// Stage an ACME HTTP-01 answer on the proxy (served before routing).
+    async fn put_acme_challenge(&self, base_url: &str, token: &str, key_authorization: &str) -> Result<(), GatewayError>;
+    async fn delete_acme_challenge(&self, base_url: &str, token: &str) -> Result<(), GatewayError>;
 }
 
 pub struct HttpGatewayClient {
@@ -133,6 +136,38 @@ impl GatewayClient for HttpGatewayClient {
             Err(Self::decode_err(r).await)
         }
     }
+
+    async fn put_acme_challenge(&self, base_url: &str, token: &str, key_authorization: &str) -> Result<(), GatewayError> {
+        let url = acme_url(base_url, token)?;
+        let body = serde_json::json!({"key_authorization": key_authorization, "ttl_secs": 600});
+        let r = self.client.put(url).bearer_auth(&self.token).json(&body).send().await.map_err(Self::classify)?;
+        if r.status().is_success() {
+            Ok(())
+        } else {
+            Err(Self::decode_err(r).await)
+        }
+    }
+
+    async fn delete_acme_challenge(&self, base_url: &str, token: &str) -> Result<(), GatewayError> {
+        let r = self.client.delete(acme_url(base_url, token)?).bearer_auth(&self.token).send().await.map_err(Self::classify)?;
+        if r.status().is_success() {
+            Ok(())
+        } else {
+            Err(Self::decode_err(r).await)
+        }
+    }
+}
+
+/// Tokens come from the CA: only base64url is put into the admin URL path.
+fn acme_url(base_url: &str, token: &str) -> Result<String, GatewayError> {
+    if token.is_empty() || token.len() > 128 || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(GatewayError::Rejected(ProxyError {
+            code: "invalid_challenge".into(),
+            message: "ACME token is not base64url".into(),
+            issues: vec![],
+        }));
+    }
+    Ok(format!("{base_url}/v1/acme-challenges/{token}"))
 }
 
 #[cfg(test)]

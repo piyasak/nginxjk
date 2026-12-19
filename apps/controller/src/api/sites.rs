@@ -55,6 +55,8 @@ const CERT_WARN_DAYS: i64 = 14;
 pub struct SiteCertificate {
     pub id: Uuid,
     pub name: String,
+    /// `upload` or `acme` (automatic).
+    pub source: String,
     pub sans: Vec<String>,
     pub not_after: chrono::DateTime<chrono::Utc>,
     /// Whether one of the certificate names covers the site's host.
@@ -423,7 +425,13 @@ async fn active_snapshot(state: &AppState, gw: &GatewayRow) -> ApiResult<Option<
     Ok(row.and_then(|(v,)| serde_json::from_value(v).ok()))
 }
 
-fn live_status(routes: &[RouteRow], pools: &HashMap<Uuid, Pool>, host: &str, snap: Option<&GatewaySnapshot>) -> String {
+fn live_status(
+    routes: &[RouteRow],
+    pools: &HashMap<Uuid, Pool>,
+    cert_versions: &HashMap<Uuid, i64>,
+    host: &str,
+    snap: Option<&GatewaySnapshot>,
+) -> String {
     let Some(snap) = snap else { return "draft".into() };
     let live: Vec<_> = snap.routes.iter().filter(|r| r.host == host).collect();
     if live.is_empty() {
@@ -447,6 +455,8 @@ fn live_status(routes: &[RouteRow], pools: &HashMap<Uuid, Pool>, host: &str, sna
                 && l.pool_id == r.pool_id
                 && l.policy_id == r.policy_id
                 && l.certificate_id == r.certificate_id
+                // a rotated or renewed certificate is waiting to go live
+                && r.certificate_id.is_none_or(|c| snap.certificates.iter().find(|x| x.id == c).map(|x| x.version) == cert_versions.get(&c).copied())
                 && l.strip_prefix == r.strip_prefix
                 && l.websocket == r.websocket
                 && l.force_https == r.force_https
@@ -471,17 +481,18 @@ async fn load_sites(state: &AppState, gw: &GatewayRow, only_host: Option<&str>) 
         .map(|p| (p.id, p))
         .collect();
     let cert_ids: Vec<Uuid> = routes.iter().filter_map(|r| r.certificate_id).collect::<HashSet<_>>().into_iter().collect();
-    let certs: HashMap<Uuid, (String, Vec<String>, chrono::DateTime<chrono::Utc>)> =
-        sqlx::query_as::<_, (Uuid, String, Vec<String>, chrono::DateTime<chrono::Utc>)>(
-            "SELECT c.id, c.name, v.sans, v.not_after FROM certificates c
+    let certs: HashMap<Uuid, (String, Vec<String>, chrono::DateTime<chrono::Utc>, i64, String)> =
+        sqlx::query_as::<_, (Uuid, String, Vec<String>, chrono::DateTime<chrono::Utc>, i64, String)>(
+            "SELECT c.id, c.name, v.sans, v.not_after, v.version, c.source FROM certificates c
              JOIN certificate_versions v ON v.certificate_id = c.id AND v.version = c.current_version WHERE c.id = ANY($1)",
         )
         .bind(&cert_ids)
         .fetch_all(&state.db)
         .await?
         .into_iter()
-        .map(|(id, n, s, a)| (id, (n, s, a)))
+        .map(|(id, n, s, a, v, src)| (id, (n, s, a, v, src)))
         .collect();
+    let cert_versions: HashMap<Uuid, i64> = certs.iter().map(|(id, c)| (*id, c.3)).collect();
     let snap = active_snapshot(state, gw).await?;
     let settings = settings_of(gw);
     let now = state.clock.now();
@@ -495,9 +506,10 @@ async fn load_sites(state: &AppState, gw: &GatewayRow, only_host: Option<&str>) 
         let mut versions: Vec<(Uuid, i64)> = rs.iter().map(|r| (r.id, r.version)).collect();
         versions.extend(rs.iter().filter_map(|r| pools.get(&r.pool_id)).map(|p| (p.id, p.version)));
         let certificate = rs.iter().find_map(|r| r.certificate_id).and_then(|id| {
-            certs.get(&id).map(|(name, sans, not_after)| SiteCertificate {
+            certs.get(&id).map(|(name, sans, not_after, _, source)| SiteCertificate {
                 id,
                 name: name.clone(),
+                source: source.clone(),
                 sans: sans.clone(),
                 not_after: *not_after,
                 covers_host: sans.iter().any(|s| san_covers(s, host)),
@@ -528,7 +540,7 @@ async fn load_sites(state: &AppState, gw: &GatewayRow, only_host: Option<&str>) 
         sites.push(Site {
             gateway_id: gw.id,
             host: host.clone(),
-            status: live_status(rs, &pools, host, snap.as_ref()),
+            status: live_status(rs, &pools, &cert_versions, host, snap.as_ref()),
             https_only: rs.iter().all(|r| r.force_https),
             certificate,
             paths,

@@ -32,6 +32,13 @@ pub struct Config {
     /// token and private keys would cross the network unencrypted).
     #[arg(long, env = "RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN", default_value_t = false, action = clap::ArgAction::Set)]
     pub allow_plaintext_proxy_admin: bool,
+    /// ACME directory for automatic HTTPS: `letsencrypt`, `letsencrypt-staging` or an
+    /// https:// directory URL. Unset: automatic HTTPS is off and nothing contacts a CA.
+    #[arg(long, env = "RUSTGATE_ACME_DIRECTORY")]
+    pub acme_directory: Option<String>,
+    /// Extra root CA (PEM) trusted for the ACME directory (private or test CA).
+    #[arg(long, env = "RUSTGATE_ACME_CA_FILE")]
+    pub acme_ca_file: Option<PathBuf>,
     /// Default gateway: file with the proxy admin token.
     #[arg(long, env = "RUSTGATE_PROXY_ADMIN_TOKEN_FILE")]
     pub proxy_admin_token_file: PathBuf,

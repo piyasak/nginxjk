@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
@@ -39,6 +39,7 @@ pub fn router(state: Arc<ProxyState>) -> Router {
         .route("/v1/status", get(status))
         .route("/v1/snapshot", put(put_snapshot))
         .route("/v1/certificates", put(put_certificate))
+        .route("/v1/acme-challenges/{token}", put(put_challenge).delete(delete_challenge))
         .route("/metrics", get(metrics))
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .with_state(state)
@@ -86,6 +87,40 @@ async fn put_certificate(State(st): State<Arc<ProxyState>>, headers: HeaderMap, 
         Ok(fp) => (StatusCode::OK, Json(serde_json::json!({"id": m.id, "version": m.version, "fingerprint_sha256": fp}))).into_response(),
         Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(e)).into_response(),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct ChallengeBody {
+    key_authorization: String,
+    #[serde(default = "default_ttl")]
+    ttl_secs: u64,
+}
+
+fn default_ttl() -> u64 {
+    600
+}
+
+async fn put_challenge(
+    State(st): State<Arc<ProxyState>>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+    Json(b): Json<ChallengeBody>,
+) -> Response {
+    if !authorized(&st, &headers) {
+        return unauthorized();
+    }
+    match st.put_acme_challenge(&token, &b.key_authorization, std::time::Duration::from_secs(b.ttl_secs)) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(e)).into_response(),
+    }
+}
+
+async fn delete_challenge(State(st): State<Arc<ProxyState>>, Path(token): Path<String>, headers: HeaderMap) -> Response {
+    if !authorized(&st, &headers) {
+        return unauthorized();
+    }
+    st.acme.remove(&token);
+    StatusCode::NO_CONTENT.into_response()
 }
 
 /// Serve the admin router over TLS until `shutdown` resolves. Each handshake runs in its

@@ -10,6 +10,204 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/acme": {
+      "get": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "get_acme",
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "put_acme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcmeTerms"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/acme/orders": {
+      "get": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "list_orders",
+        "parameters": [
+          {
+            "name": "gateway_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AcmeOrder"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "create_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeOrder"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/acme/orders/{id}": {
+      "get": {
+        "tags": [
+          "acme"
+        ],
+        "operationId": "get_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcmeOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -3084,6 +3282,163 @@
           }
         }
       },
+      "AcmeAccountView": {
+        "type": "object",
+        "required": [
+          "agreed_at",
+          "matches_directory"
+        ],
+        "properties": {
+          "agreed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "contact_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matches_directory": {
+            "type": "boolean",
+            "description": "False when the account was made for another CA than the one configured now."
+          }
+        }
+      },
+      "AcmeOrder": {
+        "type": "object",
+        "required": [
+          "id",
+          "gateway_id",
+          "hosts",
+          "purpose",
+          "status",
+          "step",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "certificate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The CA's explanation (untrusted text, shown as data)."
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`acme_unreachable`, `acme_rate_limited`, `acme_name_rejected`, `acme_gateway_unavailable`, `acme_failed`."
+          },
+          "gateway_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "`issue` or `renew`."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `valid` or `failed`."
+          },
+          "step": {
+            "type": "string",
+            "description": "`queued`, `ordering`, `validating`, `issuing`, `storing`, `done`."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AcmeStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "staging",
+          "ready"
+        ],
+        "properties": {
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AcmeAccountView"
+              }
+            ]
+          },
+          "directory_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example \"Let's Encrypt\"."
+          },
+          "directory_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "`RUSTGATE_ACME_DIRECTORY` is set."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Terms of service and account are in place: orders can be placed."
+          },
+          "staging": {
+            "type": "boolean",
+            "description": "Test CA: certificates are not trusted by browsers."
+          }
+        }
+      },
+      "AcmeTerms": {
+        "type": "object",
+        "required": [
+          "agree_terms"
+        ],
+        "properties": {
+          "agree_terms": {
+            "type": "boolean",
+            "description": "Must be true: the administrator accepts the CA's terms of service."
+          },
+          "contact_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional address the CA may use for expiry and policy notices."
+          }
+        }
+      },
       "Alert": {
         "type": "object",
         "required": [
@@ -3584,6 +3939,7 @@
           "id",
           "gateway_id",
           "name",
+          "source",
           "version",
           "subject",
           "issuer",
@@ -3638,6 +3994,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "source": {
+            "type": "string",
+            "description": "`upload` or `acme` (issued and renewed automatically)."
           },
           "subject": {
             "type": "string"
@@ -3962,6 +4322,28 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "CreateOrder": {
+        "type": "object",
+        "required": [
+          "hosts"
+        ],
+        "properties": {
+          "gateway_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domain names the certificate must cover (DNS must point at the gateway, port 80 open)."
           }
         }
       },
@@ -7720,6 +8102,7 @@
         "required": [
           "id",
           "name",
+          "source",
           "sans",
           "not_after",
           "covers_host"
@@ -7753,6 +8136,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "source": {
+            "type": "string",
+            "description": "`upload` or `acme` (automatic)."
           }
         }
       },
@@ -8670,6 +9057,9 @@
     },
     {
       "name": "sites"
+    },
+    {
+      "name": "acme"
     }
   ]
 }

@@ -1,3 +1,4 @@
+pub mod acme;
 pub mod compile;
 pub mod gateway_client;
 pub mod idempotency;

@@ -1,5 +1,6 @@
 //! REST API under /api/v1. OpenAPI is generated from these handlers.
 
+pub mod acme;
 pub mod certificates;
 pub mod changes;
 pub mod imports;
@@ -33,7 +34,7 @@ use crate::state::AppState;
     tags(
         (name = "session"), (name = "users"), (name = "routes"), (name = "pools"), (name = "policies"),
         (name = "certificates"), (name = "revisions"), (name = "changes"), (name = "swarm"), (name = "soc"),
-        (name = "overview"), (name = "imports"), (name = "sites")
+        (name = "overview"), (name = "imports"), (name = "sites"), (name = "acme")
     )
 )]
 pub struct ApiDoc;
@@ -48,6 +49,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .merge(imports::router())
         .merge(sites::router())
         .merge(certificates::router())
+        .merge(acme::router())
         .merge(revisions::router())
         .merge(changes::router())
         .merge(swarm::router())
