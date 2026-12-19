@@ -49,6 +49,8 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
   - WS-03 console: Websites list with a map per site, 4-step wizard with live map, map editor, Settings → Automatic HTTPS, Thai/English. Screenshots in `docs/images/websites-*.png`. Fixed after reviewing them: the map now scales to fit its panel (servers were cut off), the editor no longer overflows the window, and the HTTPS step moves off a disabled "Automatic" so Next is never blocked without a reason.
   - e2e `WEB-01..03`: wizard → production approval → independent approver → execute → real traffic; drag and drop, certificate upload, HTTPS-only 308; Thai switch.
 
+- Restore drill flake fixed (PR #4 CI): one of two CI runs on the same commit failed with `timed out waiting for http://127.0.0.1:38188/readyz`. The drill's fixed ports (38080–39280) were inside Linux's ephemeral range (32768–60999), so an outbound connection can briefly hold one; holding 38188 locally reproduced it (`binding 127.0.0.1:38188: Address already in use`). The drill now uses 26080–27280 (`RUSTGATE_DRILL_PORT_BASE`), prints each component's log tail when a stack doesn't become ready, and force-stops a stack that ignores SIGTERM. CI now uploads `.data/**/*.log` on failure (`include-hidden-files: true`); before, no logs were uploaded.
+
 ## Last full verification (2026-12-19, after D-023)
 
 | Command | Result |

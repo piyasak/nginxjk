@@ -25,6 +25,10 @@ from rgclient import Client
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PASSWORD = "drill-admin-password-1"
 PG = "postgres://rustgate@127.0.0.1:55432"
+# Fixed ports must stay below Linux's ephemeral range (32768-60999 by default): a port in that
+# range can be held briefly by any outbound connection, and the controller then can't bind it.
+# 26080-27280 is also clear of `make dev` (8088, 18080-19180) and `make e2e` (28080-29180).
+BASE = int(os.environ.get("RUSTGATE_DRILL_PORT_BASE", "26000"))
 
 
 def stack(name, db, offset, fresh):
@@ -32,16 +36,16 @@ def stack(name, db, offset, fresh):
     env = dict(os.environ)
     env.update({
         "RUSTGATE_STACK_DIR": d, "RUSTGATE_STACK_DB": db,
-        "RUSTGATE_STACK_CONSOLE": f"127.0.0.1:{38088 + offset}", "RUSTGATE_STACK_AGENT": f"127.0.0.1:{38443 + offset}",
-        "RUSTGATE_STACK_PROXY_HTTP": f"127.0.0.1:{38080 + offset}", "RUSTGATE_STACK_PROXY_ADMIN": f"127.0.0.1:{39180 + offset}",
-        "RUSTGATE_STACK_BACKEND_A": str(38081 + offset), "RUSTGATE_STACK_BACKEND_B": str(38082 + offset), "RUST_LOG": "warn",
+        "RUSTGATE_STACK_CONSOLE": f"127.0.0.1:{BASE + 88 + offset}", "RUSTGATE_STACK_AGENT": f"127.0.0.1:{BASE + 443 + offset}",
+        "RUSTGATE_STACK_PROXY_HTTP": f"127.0.0.1:{BASE + 80 + offset}", "RUSTGATE_STACK_PROXY_ADMIN": f"127.0.0.1:{BASE + 1180 + offset}",
+        "RUSTGATE_STACK_BACKEND_A": str(BASE + 81 + offset), "RUSTGATE_STACK_BACKEND_B": str(BASE + 82 + offset), "RUST_LOG": "warn",
     })
     args = [os.path.join(ROOT, "scripts/local-stack.sh"), "--profile", "pilot"] + (["--fresh"] if fresh else [])
     p = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
-    return p, d, f"http://127.0.0.1:{38088 + offset}", f"127.0.0.1:{38080 + offset}", (38081 + offset, 38082 + offset)
+    return p, d, f"http://127.0.0.1:{BASE + 88 + offset}", f"127.0.0.1:{BASE + 80 + offset}", (BASE + 81 + offset, BASE + 82 + offset)
 
 
-def wait(url, timeout=60):
+def wait(url, stack_dir=None, proc=None, timeout=60):
     deadline = time.time() + timeout
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     while time.time() < deadline:
@@ -52,6 +56,14 @@ def wait(url, timeout=60):
         except Exception:
             pass
         time.sleep(0.2)
+    # Say why: the stack script's own output if it exited, and the end of each component log.
+    if proc is not None and proc.poll() is not None:
+        print(f"stack script exited with {proc.returncode}:\n{proc.stderr.read().decode(errors='replace')[-4000:]}", file=sys.stderr)
+    if stack_dir and os.path.isdir(stack_dir):
+        for name in sorted(os.listdir(stack_dir)):
+            if name.endswith(".log"):
+                with open(os.path.join(stack_dir, name), errors="replace") as fh:
+                    print(f"--- {name} (last lines)\n" + "".join(fh.readlines()[-20:]), file=sys.stderr)
     sys.exit(f"timed out waiting for {url}")
 
 
@@ -67,8 +79,16 @@ def via_proxy(proxy, host):
 
 
 def stop(p):
-    os.killpg(p.pid, signal.SIGTERM)
-    p.wait(timeout=30)
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=30)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        # A stack that failed half-way can be slow to stop; don't leave it running, and don't
+        # hide the drill's own error behind this one.
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait(timeout=10)
 
 
 def publish(c):
@@ -86,7 +106,7 @@ def main():
             sys.exit("build first: cargo build --workspace")
     src, src_dir, src_url, src_proxy, (pa, pb) = stack("drill-src", "rustgate_drill_src", 0, True)
     try:
-        wait(f"{src_url}/readyz")
+        wait(f"{src_url}/readyz", src_dir, src)
         c = Client(src_url)
         c.must("POST", "/api/v1/bootstrap", {"username": "admin", "display_name": "Drill admin", "password": PASSWORD})
         c.login("admin", PASSWORD)
@@ -127,7 +147,7 @@ def main():
     shutil.copytree(os.path.join(backup, "proxy-state"), os.path.join(dst_dir, "proxy-state"))
     dst, _, dst_url, dst_proxy, _ = stack("drill-restore", "rustgate_drill_restore", 100, False)
     try:
-        wait(f"{dst_url}/readyz")
+        wait(f"{dst_url}/readyz", dst_dir, dst)
         # Backends of the restored environment listen on their own ports; the restored
         # revision still names the source ports, so serve them again for the drill.
         fixtures = [subprocess.Popen([sys.executable, "-m", "http.server", str(p), "--bind", "127.0.0.1", "--directory", os.path.join(dst_dir, f"www-{n}")],
