@@ -134,4 +134,5 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 - `docs/ux/first-run/`: first-run usability review with real screenshots of the local app, an annotated UI map (`index.html`) and prioritised findings (`README.md`)
 - `docs/images/websites-*.png`: the Websites list, wizard, map editor and Thai screens
 - `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
+- `docs/lab-testing.md`: real-world testing in GitHub Codespaces (`.devcontainer/`) and a disposable cloud lab (`deploy/compose.lab.yaml`): Docker install, Let's Encrypt, live Swarm, browsers, performance, Falco
 - `docs/STATUS.md`: milestone log and the commands that were run

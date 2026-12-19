@@ -1,0 +1,33 @@
+// GitHub Codespaces / Dev Containers setup for RustGate.
+// Gives Rust, Node 22, PostgreSQL 16 and Chromium for `make test` / `make e2e`, and a
+// private Docker daemon *inside the codespace* (Docker-in-Docker) for `./install.sh`
+// and the Compose stack. Nothing here reaches any other Docker host or cluster.
+// Steps and limits: docs/lab-testing.md, stage 1.
+{
+  "name": "RustGate",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/rust:1": { "profile": "minimal" },
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": true, "dockerDashComposeVersion": "v2" }
+  },
+  // 4 cores / 16 GB RAM; the build needs most of the disk (see docs/lab-testing.md).
+  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  "containerEnv": {
+    // Smaller, steadier builds on a codespace disk: no incremental cache, no debug info.
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_PROFILE_DEV_DEBUG": "0"
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "forwardPorts": [8088, 8080],
+  "portsAttributes": {
+    "8088": { "label": "RustGate console", "onAutoForward": "notify" },
+    "8080": { "label": "RustGate proxy (HTTP)", "onAutoForward": "silent" },
+    "18080": { "label": "make demo proxy", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["rust-lang.rust-analyzer", "Vue.volar", "dbaeumer.vscode-eslint"]
+    }
+  }
+}

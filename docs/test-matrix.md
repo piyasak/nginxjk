@@ -90,6 +90,9 @@ Test locations: `apps/proxy/tests/{proxy_path,tls_ws,pq_tls}.rs`, `crates/pqtls/
 
 ## Not verified in this environment
 
+`docs/lab-testing.md` gives the steps to verify each item below in GitHub Codespaces or a disposable cloud lab, with a results table. Mark checks that pass there as **live-lab**.
+
+
 - `live_swarm_inventory_scale_and_drain` needs a disposable lab Swarm. Run it with `make test-swarm` and the guards described in `scripts/test-swarm.sh`.
 - The Docker images and the Compose stack were not built or run, because Docker was deliberately not contacted. The Compose file was validated offline (`docker compose config` with no daemon).
 - Section 7 performance targets need a dedicated 4 vCPU / 8 GiB host and a load generator. None was run.
