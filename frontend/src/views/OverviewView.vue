@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api, errorText, type S } from '../api/client'
 import { ago } from '../format'
 import { useLive } from '../live'
@@ -7,23 +7,38 @@ import StatusBadge from '../components/StatusBadge.vue'
 import SimBadge from '../components/SimBadge.vue'
 import ErrorBanner from '../components/ErrorBanner.vue'
 import TopologyGraph from '../components/TopologyGraph.vue'
+import FirstRunChecklist from '../components/FirstRunChecklist.vue'
 import { can } from '../session'
 
 const ov = ref<S['Overview'] | null>(null)
 const topo = ref<S['Topology'] | null>(null)
+const pools = ref<S['Pool'][] | null>(null)
 const error = ref<string | null>(null)
 
 async function load() {
   try {
     ov.value = (await api.get<S['Overview']>('/api/v1/overview')).data
-    if (can('view_routes')) topo.value = (await api.get<S['Topology']>('/api/v1/topology')).data
+    if (can('view_routes')) {
+      topo.value = (await api.get<S['Topology']>('/api/v1/topology')).data
+      // Only the first-run checklist needs pools, and only before the first route serves traffic.
+      const fresh = ov.value.gateways.some((g) => g.active_revision === 0) || !ov.value.routes.some((r) => r.requests_15m > 0)
+      pools.value = fresh ? (await api.get<S['Pool'][]>('/api/v1/pools')).data : null
+    }
     error.value = null
   } catch (e) {
     error.value = errorText(e)
   }
 }
+// Before the first publish the proxy has no snapshot and reports not ready; that is the
+// expected state, so draw the gateway as unknown rather than down (UX-01 H2).
+const topoView = computed(() => {
+  const t = topo.value
+  const unpublished = ov.value?.gateways.every((g) => g.active_revision === 0) ?? false
+  if (!t || !unpublished) return t
+  return { ...t, nodes: t.nodes.map((n) => (n.kind === 'gateway' && n.status === 'down' ? { ...n, status: 'unknown' } : n)) }
+})
 onMounted(load)
-useLive(['overview', 'gateways', 'inventory', 'alerts', 'changes'], load)
+useLive(['overview', 'gateways', 'inventory', 'alerts', 'changes', 'pools'], load)
 </script>
 
 <template>
@@ -34,7 +49,17 @@ useLive(['overview', 'gateways', 'inventory', 'alerts', 'changes'], load)
       <div v-for="g in ov.gateways" :key="g.id" class="stat" data-testid="gateway-card">
         <div class="muted small">Gateway {{ g.name }} · {{ g.environment }}</div>
         <div class="value">rev {{ g.active_revision }}</div>
-        <div>Proxy <StatusBadge :state="g.proxy_state" /> Sync <StatusBadge :state="g.sync_state" /></div>
+        <div>
+          Proxy
+          <span
+            v-if="g.active_revision === 0 && g.proxy_state === 'not_ready'"
+            class="badge unknown"
+            title="The proxy answers 503 until a revision is published. Nothing is wrong."
+            data-testid="proxy-awaiting"
+          >waiting for first publish</span>
+          <StatusBadge v-else :state="g.proxy_state" />
+          Sync <StatusBadge :state="g.sync_state" />
+        </div>
         <div class="muted small">observed {{ ago(g.observed_at) }}</div>
       </div>
       <div class="stat">
@@ -55,6 +80,17 @@ useLive(['overview', 'gateways', 'inventory', 'alerts', 'changes'], load)
       </div>
     </div>
 
+    <FirstRunChecklist
+      v-if="ov.gateways[0]"
+      :gateway="ov.gateways[0]"
+      :routes="ov.routes"
+      :pools="pools"
+      :pending-changes="ov.pending_changes"
+    />
+    <p v-if="!can('save_route_draft') && ov.gateways.every((g) => g.active_revision === 0)" class="muted">
+      Nothing is published yet. A developer or administrator sets up routes.
+    </p>
+
     <h2>Routes</h2>
     <table v-if="ov.routes.length">
       <thead><tr><th>Host / prefix</th><th>Pool</th><th>Published</th><th>Targets</th><th>Requests 15m</th><th>5xx</th><th>p95</th><th>Health</th></tr></thead>
@@ -71,7 +107,7 @@ useLive(['overview', 'gateways', 'inventory', 'alerts', 'changes'], load)
         </tr>
       </tbody>
     </table>
-    <p v-else class="muted">No routes yet.</p>
+    <p v-else class="muted">No routes yet. <router-link v-if="can('save_route_draft')" to="/routes">Create a route</router-link></p>
 
     <h2>Clusters</h2>
     <table v-if="ov.clusters.length">
@@ -88,9 +124,9 @@ useLive(['overview', 'gateways', 'inventory', 'alerts', 'changes'], load)
     </table>
     <p v-else class="muted">No clusters enrolled.</p>
 
-    <template v-if="topo && topo.nodes.length">
+    <template v-if="topoView && topoView.nodes.length > 1">
       <h2>Topology</h2>
-      <div class="panel"><TopologyGraph :topology="topo" /></div>
+      <div class="panel"><TopologyGraph :topology="topoView" /></div>
     </template>
   </template>
 </template>

@@ -64,3 +64,12 @@ Mapping choices:
 - `limit_req` rates in r/m round up to r/s. A missing burst becomes the rate.
 - An HTTP server that only redirects to HTTPS folds into Force HTTPS. Apply sets it only when a certificate is attached, so clients aren't sent to a host that can't serve TLS yet.
 - `proxy_read_timeout` becomes the response-header timeout (and the WebSocket idle timeout), which is approximate: nginx measures time between reads.
+
+## D-019 First-run guidance (addition beyond P0)
+
+From the usability review in `docs/ux/first-run/` (H1–H3, M1).
+- **Network warnings come from the server.** Pool responses carry `network_warnings`, computed with the same `check_destination` rule the proxy enforces, so the console never re-implements policy. Only IP-literal targets are checked. Names would need DNS on every list call; they are still checked by the probe and by the proxy at connect time.
+- **Pre-filled, never auto-saved.** The approve link suggests the single address (`/32` or `/128`), the narrowest grant that fixes the warning, not a wider range. Settings accepts only plain CIDRs from the query string, adds them to the form, and changes nothing until an administrator saves. Destinations that are never allowed get no approve link.
+- **Checklist from real state only.** Overview ticks each step from the overview, pools and gateway data. It hides when the first route has traffic, when the gateway has published more than once (traffic is only counted over 15 minutes), or when the user hides it (per browser). People who cannot save route drafts don't see it.
+- **Unpublished is not failing.** Before the first publish the proxy reports `not_ready` because it has no snapshot. Overview labels that *waiting for first publish* and draws the gateway node as unknown.
+- **Narrow screens.** Below 760 px the sidebar becomes a menu and tables scroll sideways rather than being clipped.

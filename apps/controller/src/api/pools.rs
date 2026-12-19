@@ -24,6 +24,7 @@ use crate::auth::{authorize, if_match, Principal};
 use crate::error::{ApiError, ApiResult, FieldError};
 use crate::services::compile::{load_gateway, settings_of};
 use crate::state::AppState;
+use rustgate_contracts::snapshot::GatewaySettings;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(list_pools, create_pool)).routes(routes!(get_pool, patch_pool)).routes(routes!(probe_pool))
@@ -50,6 +51,43 @@ pub struct Pool {
     pub endpoint_mode: Option<String>,
     pub archived: bool,
     pub version: i64,
+    /// Static targets whose IP the gateway would refuse today. Checked only for IP
+    /// literals: names are resolved by the probe and again by the proxy at connect time.
+    #[sqlx(skip)]
+    pub network_warnings: Vec<NetworkWarning>,
+}
+
+#[derive(Serialize, ToSchema, Clone)]
+pub struct NetworkWarning {
+    pub address: String,
+    pub reason: String,
+    /// The single-address network an administrator could approve; absent when the
+    /// destination can never be allowed (metadata, link-local, management, unroutable).
+    pub suggested_network: Option<String>,
+}
+
+pub(crate) fn network_warnings(pool: &Pool, settings: &GatewaySettings) -> Vec<NetworkWarning> {
+    if pool.kind != "static" {
+        return vec![];
+    }
+    let targets: Vec<TargetSpec> = serde_json::from_value(pool.targets.clone()).unwrap_or_default();
+    targets
+        .into_iter()
+        .filter_map(|t| {
+            let (host, _) = parse_target(&t.address)?;
+            let ip: IpAddr = host.parse().ok()?;
+            let err = check_destination(ip, &settings.approved_networks, &settings.management_networks).err()?;
+            let suggested_network = err.approvable().then(|| if ip.is_ipv4() { format!("{ip}/32") } else { format!("{ip}/128") });
+            Some(NetworkWarning { address: t.address, reason: err.to_string(), suggested_network })
+        })
+        .collect()
+}
+
+async fn annotate(state: &AppState, mut pool: Pool) -> ApiResult<Pool> {
+    if let Some(gw) = load_gateway(&state.db, pool.gateway_id).await? {
+        pool.network_warnings = network_warnings(&pool, &settings_of(&gw));
+    }
+    Ok(pool)
 }
 
 const POOL_COLUMNS: &str = "id, gateway_id, name, kind, targets, tls, tls_server_name, health, timeouts, max_body_bytes, cluster_id, service_id, service_port, endpoint_mode, archived_at IS NOT NULL AS archived, version";
@@ -66,13 +104,17 @@ pub async fn load_pool(state: &AppState, id: Uuid) -> ApiResult<Pool> {
 pub async fn list_pools(State(state): State<AppState>, p: Principal, Query(q): Query<ListQuery>) -> ApiResult<Json<Vec<Pool>>> {
     let gw = gateway_or_default(&state, q.gateway_id).await?;
     authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(gw.id), "pools.list", "pool", None).await?;
-    Ok(Json(
+    let mut pools: Vec<Pool> =
         sqlx::query_as(&format!("SELECT {POOL_COLUMNS} FROM pools WHERE gateway_id = $1 AND ($2 OR archived_at IS NULL) ORDER BY name"))
             .bind(gw.id)
             .bind(q.include_archived)
             .fetch_all(&state.db)
-            .await?,
-    ))
+            .await?;
+    let settings = settings_of(&gw);
+    for pool in &mut pools {
+        pool.network_warnings = network_warnings(pool, &settings);
+    }
+    Ok(Json(pools))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -203,7 +245,7 @@ pub async fn create_pool(State(state): State<AppState>, p: Principal, Json(req):
         .await?;
     tx.commit().await?;
     state.publish("pools", Some(id.to_string()));
-    let pool = load_pool(&state, id).await?;
+    let pool = annotate(&state, load_pool(&state, id).await?).await?;
     Ok(created_with_etag(pool.version, pool))
 }
 
@@ -212,6 +254,7 @@ pub async fn get_pool(State(state): State<AppState>, p: Principal, Path(id): Pat
     let pool = load_pool(&state, id).await?;
     authorize(&state, &p, Permission::ViewRoutes, ResourceScope::gateway(pool.gateway_id), "pools.get", "pool", Some(id.to_string()))
         .await?;
+    let pool = annotate(&state, pool).await?;
     Ok(with_etag(pool.version, pool))
 }
 
@@ -290,7 +333,7 @@ pub async fn patch_pool(
         .await?;
     tx.commit().await?;
     state.publish("pools", Some(id.to_string()));
-    let pool = load_pool(&state, id).await?;
+    let pool = annotate(&state, load_pool(&state, id).await?).await?;
     Ok(with_etag(pool.version, pool))
 }
 

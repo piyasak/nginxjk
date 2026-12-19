@@ -38,7 +38,7 @@ p{max-width:70ch}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:zoom-in;padding:0;text-align:start;color:inherit;font:inherit;display:block;width:100%}
 .card:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .card img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-bottom:1px solid var(--line)}
-.card .t{padding:8px 10px 10px;font-size:14px;line-height:1.35}
+.card .t{display:block;padding:8px 10px 10px;font-size:14px;line-height:1.35}
 .card .t b{display:block;font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .chip{font-size:12px;font-weight:700;padding:1px 7px;border-radius:99px;border:1.5px solid currentColor}
@@ -58,6 +58,7 @@ ul{padding-inline-start:20px}li{margin:4px 0}
 .steps li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0}
 .steps li::before{content:counter(s);font-size:24px;font-weight:700;line-height:1;color:var(--acc)}
 .note{font-size:14px;color:var(--mute)}
+.pairs{display:grid;gap:18px}.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px}.pair h3{grid-column:1/-1;margin:0}.pair p{grid-column:1/-1;margin:0;color:var(--mute)}.pair>div{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-content:start}.pair .lab{grid-column:1/-1;font-size:13px;color:var(--mute)}@media(max-width:700px){.pair{grid-template-columns:minmax(0,1fr)}}.fixed{color:var(--ok);font-weight:700;white-space:nowrap}
 dialog{border:0;padding:0;background:var(--panel);color:var(--ink);width:min(1200px,96vw);max-height:94vh;border-radius:8px}
 dialog::backdrop{background:#000a}
 dialog .bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
@@ -75,16 +76,22 @@ dialog .cap{padding:10px 14px;font-size:15px}
 <main>
 <header>
 <h1>ผู้ใช้ใหม่ไปถึง traffic จริงได้ใน 5 หน้าจอ แต่ระบบไม่บอกลำดับขั้น</h1>
-<p class="lede">ตรวจความสะดวกในการใช้ RustGate console ครั้งแรก จากการรัน local app จริง (pilot profile, ฐานข้อมูลว่าง) และเก็บภาพทุกหน้าจอตั้งแต่สร้างผู้ดูแลระบบคนแรกจนถึง traffic ผ่าน proxy ได้จริง ทุกภาพในหน้านี้มาจากแอปจริง ไม่ใช่ mock-up</p>
+<p class="lede"><b>อัปเดต 19 ธ.ค. 2026: แก้ H1, H2, H3 และ M1 แล้ว</b> ดูภาพก่อนและหลังแก้ใน<a href="#after">ส่วนหลังแก้</a> ภาพในแผนที่ด้านล่างเป็นสภาพก่อนแก้ ใช้เป็นหลักฐานของปัญหา<br>ตรวจความสะดวกในการใช้ RustGate console ครั้งแรก จากการรัน local app จริง (pilot profile, ฐานข้อมูลว่าง) และเก็บภาพทุกหน้าจอตั้งแต่สร้างผู้ดูแลระบบคนแรกจนถึง traffic ผ่าน proxy ได้จริง ทุกภาพในหน้านี้มาจากแอปจริง ไม่ใช่ mock-up</p>
 <div class="figs">
 <div><b>5</b><span>หน้าจอจากเปิดครั้งแรกถึงเผยแพร่ (Login → Settings → Upstreams → Routes → Change)</span></div>
 <div><b>20</b><span>การกระทำที่จำเป็น (กรอก/คลิก) ไม่รวม Probe และ Simulate ซึ่งไม่บังคับ</span></div>
 <div class="hot"><b>1</b><span>ขั้นที่ต้องทำก่อนแต่ไม่มีอะไรบอก: อนุมัติ network ของ upstream</span></div>
-<div class="hot"><b>3</b><span>ปัญหาระดับสูง จากทั้งหมด 13 ข้อ</span></div>
+<div class="hot"><b>3</b><span>ปัญหาระดับสูง จากทั้งหมด 13 ข้อ แก้แล้วทั้ง 3 ข้อ พร้อม M1</span></div>
 </div>
 </header>
 
-<nav class="nav scroll" aria-label="ส่วนของหน้า"><a href="#map">UI map</a><a href="#findings">ปัญหาที่พบ</a><a href="#keep">สิ่งที่ดีอยู่แล้ว</a><a href="#flow">ลำดับที่เสนอ</a><a href="#method">วิธีตรวจและข้อจำกัด</a></nav>
+<nav class="nav scroll" aria-label="ส่วนของหน้า"><a href="#after">หลังแก้</a><a href="#map">UI map</a><a href="#findings">ปัญหาที่พบ</a><a href="#keep">สิ่งที่ดีอยู่แล้ว</a><a href="#flow">ลำดับที่เสนอ</a><a href="#method">วิธีตรวจและข้อจำกัด</a></nav>
+
+<section id="after">
+<h2>หลังแก้: H1, H2, H3 และ M1</h2>
+<p>ถ่ายใหม่จาก local app หลังแก้ ด้วยสคริปต์เดิมบน stack ใหม่สองรอบ (เส้นทางปกติ และแบบข้ามขั้นอนุมัติ network) คลิกภาพเพื่อดูเต็มจอ</p>
+<div class="pairs" id="pairs"></div>
+</section>
 
 <section id="map">
 <h2>UI map: เส้นทางผู้ใช้ครั้งแรก</h2>
@@ -96,7 +103,7 @@ dialog .cap{padding:10px 14px;font-size:15px}
 <section id="findings">
 <h2>ปัญหาที่พบ เรียงตามความสำคัญ</h2>
 <p>ทุกข้อมีหลักฐานจากภาพหน้าจอหรือผลการรันจริง คลิกรหัสหน้าจอเพื่อเปิดภาพ</p>
-<table class="stack" id="ftable"><thead><tr><th>รหัส</th><th>หน้าจอ</th><th>ผู้ใช้เจออะไร</th><th>ข้อเสนอแก้ไข</th></tr></thead><tbody></tbody></table>
+<table class="stack" id="ftable"><thead><tr><th>รหัส</th><th>หน้าจอ</th><th>ผู้ใช้เจออะไร</th><th>ข้อเสนอแก้ไข</th><th>สถานะ</th></tr></thead><tbody></tbody></table>
 </section>
 
 <section id="keep" class="two">
@@ -172,8 +179,24 @@ const S = {
   '25': ['25-phone-routes', 'โทรศัพท์ 390px: Routes', 'เนื้อหาขวาถูกตัด', ['H3']],
   '26': ['26-routes-no-pool', 'Routes ก่อนมี pool', 'ช่อง Pool ว่าง กดบันทึกได้แค่ bubble ของเบราว์เซอร์', ['M2']],
   '27': ['27-probe-not-allowed', 'ข้ามขั้น network: Probe', 'บันทึก pool ได้ปกติ Probe บอก allowed: no แต่ป้ายเขียนว่า verified', ['H1', 'M4']],
-  '28': ['28-revision-blocked', 'ข้ามขั้น network: revision invalid', 'destination_not_allowed ไม่มีลิงก์ไปแก้', ['H1']]
+  '28': ['28-revision-blocked', 'ข้ามขั้น network: revision invalid', 'destination_not_allowed ไม่มีลิงก์ไปแก้', ['H1']],
+  'A02': ['after-02-overview-empty', 'หลังแก้: Overview หลัง bootstrap', 'checklist 5 ขั้นพร้อมลิงก์ ป้าย proxy เป็น "waiting for first publish" สีกลาง', ['ok']],
+  'A29': ['after-29-overview-checklist', 'หลังแก้: checklist ตามสถานะจริง', 'route สร้างแล้ว แต่ pool ยังไม่ติ๊กเพราะ target อยู่นอก approved network topology เป็นสีกลาง', ['ok']],
+  'A27': ['after-27-upstreams-warning', 'หลังแก้: เตือนทันทีที่บันทึก pool', 'บอก target ที่จะถูกปฏิเสธ เหตุผล และลิงก์อนุมัติแบบกรอกให้แล้ว', ['ok']],
+  'A30': ['after-30-settings-prefilled', 'หลังแก้: ฟอร์มอนุมัติกรอกให้แล้ว', 'เพิ่ม 127.0.0.1/32 ในฟอร์ม ยังไม่บันทึกจนผู้ใช้กด Save', ['ok']],
+  'A28': ['after-28-revision-hint', 'หลังแก้: revision invalid มีทางไปแก้', 'อธิบายว่าต้องทำอะไรและลิงก์ไป Upstreams กับ Settings', ['ok']],
+  'A01': ['after-01-first-visit', 'หลังแก้: ฟอร์มแรก', 'pattern ถูกต้องแล้ว มีคำอธิบายรูปแบบ username ใต้ช่อง', ['ok']],
+  'A24': ['after-24-phone-overview', 'หลังแก้: โทรศัพท์ Overview', 'แถบบนพร้อมปุ่ม Menu เนื้อหาเต็มความกว้าง', ['ok']],
+  'A24b': ['after-24b-phone-menu', 'หลังแก้: โทรศัพท์ เปิดเมนู', 'เมนูเลื่อนลงมา ปิดเองหลังเลือกหน้า', ['ok']],
+  'A25': ['after-25-phone-routes', 'หลังแก้: โทรศัพท์ Routes', 'ฟอร์มเรียงเป็นคอลัมน์เดียว ตารางเลื่อนแนวนอนได้แทนการถูกตัด', ['ok']]
 };
+const PAIRS = [
+  ['H1', 'อนุมัติ network: จากต้องเดาเอง เป็นเตือนทันทีพร้อมลิงก์', ['27', '28'], ['A27', 'A30', 'A28'], 'API ของ pool ส่ง network_warnings (เฉพาะ target ที่เป็น IP) หน้า Upstreams แสดงแถบเตือนและป้าย "network not approved" ลิงก์เปิด Settings พร้อมเติม /32 ให้ แต่ไม่บันทึกเอง ที่อยู่ที่อนุมัติไม่ได้ (metadata, link-local ฯลฯ) ไม่มีปุ่มอนุมัติ'],
+  ['H2', 'Overview: จากหน้าว่างสีแดง เป็น checklist ที่ติ๊กตามสถานะจริง', ['02'], ['A02', 'A29'], 'checklist หายเองเมื่อ route แรกมี traffic หรือเมื่อเผยแพร่เกินหนึ่งครั้ง ซ่อนได้ ผู้ที่ตั้งค่า route ไม่ได้จะไม่เห็น'],
+  ['H3', 'โทรศัพท์: จากเนื้อหาถูกตัด เป็นเมนูและหน้ากว้างเต็มจอ', ['24', '25'], ['A24', 'A24b', 'A25'], 'ต่ำกว่า 760px เมนูข้างกลายเป็นปุ่ม Menu ฟอร์มเรียงคอลัมน์เดียว และตารางเลื่อนแนวนอนได้ e2e UX-01 ตรวจว่าปุ่มอยู่ในจอและหน้าไม่กว้างเกิน 390px'],
+  ['M1', 'ฟอร์มแรก: pattern ใช้ได้จริงแล้ว', ['01'], ['A01'], 'escape ขีดเป็น [a-z0-9._\\-]{3,64} console error หายไป unit test คอมไพล์ pattern ทุกตัวใน console ด้วย flag v']
+];
+const FIXED = { H1: 1, H2: 1, H3: 1, M1: 1 };
 const STAGES = [
   ['เริ่มต้น', 'bootstrap และหน้าแรก', ['01', '02']],
   ['1 · Network', 'ขั้นที่ซ่อนอยู่', ['05', '06']],
@@ -212,14 +235,17 @@ const KEEP = [
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sev = Object.fromEntries(F.map((f) => [f[0], f[1]]));
 const chip = (c) => c === 'ok' ? '<span class="chip ok">ดี</span>' : `<span class="chip ${sev[c]}">${c}</span>`;
-const order = STAGES.flatMap((s) => s[2]);
+const order = [...PAIRS.flatMap((p) => [...p[2], ...p[3]]).filter((k, i, a) => a.indexOf(k) === i), ...STAGES.flatMap((s) => s[2]).filter((k) => !PAIRS.some((p) => p[2].includes(k)))];
 const card = (k) => { const [f, t, d, c] = S[k]; return `<button class="card" data-k="${k}" type="button"><img src="img/${f}.jpg" alt="${esc(t)}" loading="lazy"><span class="t"><b>${k} · ${esc(t)}</b>${esc(d)}<span class="chips">${c.map(chip).join('')}</span></span></button>`; };
 document.getElementById('mapgrid').innerHTML = STAGES.map(([n, s, ks]) => {
   const hot = ks.some((k) => S[k][3].some((c) => sev[c] === 'H'));
   return `<div class="stage${hot ? ' hot' : ''}"><h3>${esc(n)}<small>${esc(s)}</small></h3>${ks.map(card).join('')}</div>`;
 }).join('');
 document.querySelector('#ftable tbody').innerHTML = F.map(([id, s, ks, what, fix]) =>
-  `<tr class="${s}"><td class="id">${id}</td><td>${ks.map((k) => `<button class="link" type="button" data-k="${k}">${k}</button>`).join(', ')}</td><td>${what}</td><td class="fix">${fix}</td></tr>`).join('');
+  `<tr class="${s}"><td class="id">${id}</td><td>${ks.map((k) => `<button class="link" type="button" data-k="${k}">${k}</button>`).join(', ')}</td><td>${what}</td><td class="fix">${fix}</td><td>${FIXED[id] ? '<span class="fixed">แก้แล้ว</span>' : 'ยังไม่แก้'}</td></tr>`).join('');
+const thumb = (k) => { const [f, t] = S[k]; return `<button class="card" data-k="${k}" type="button"><img src="img/${f}.jpg" alt="${esc(t)}" loading="lazy"><span class="t"><b>${esc(t)}</b></span></button>`; };
+document.getElementById('pairs').innerHTML = PAIRS.map(([id, t, before, after, note]) =>
+  `<div class="pair"><h3><span class="chip ${sev[id]}">${id}</span> ${esc(t)}</h3><div><div class="lab">ก่อน</div>${before.map(thumb).join('')}</div><div><div class="lab">หลัง</div>${after.map(thumb).join('')}</div><p>${esc(note)}</p></div>`).join('');
 document.getElementById('keeplist').innerHTML = KEEP.map(([k, t]) => `<li>${esc(t)} <button class="link" type="button" data-k="${k}">(${k})</button></li>`).join('');
 const dlg = document.getElementById('dlg');
 let cur = '01';

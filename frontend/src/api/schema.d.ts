@@ -1679,6 +1679,15 @@ export interface components {
             /** Format: double */
             window_secs: number;
         };
+        NetworkWarning: {
+            address: string;
+            reason: string;
+            /**
+             * @description The single-address network an administrator could approve; absent when the
+             *     destination can never be allowed (metadata, link-local, management, unroutable).
+             */
+            suggested_network?: string | null;
+        };
         Node: {
             address?: string | null;
             availability: string;
@@ -1881,6 +1890,11 @@ export interface components {
             /** Format: int64 */
             max_body_bytes: number;
             name: string;
+            /**
+             * @description Static targets whose IP the gateway would refuse today. Checked only for IP
+             *     literals: names are resolved by the probe and again by the proxy at connect time.
+             */
+            network_warnings: components["schemas"]["NetworkWarning"][];
             /** Format: uuid */
             service_id?: string | null;
             /** Format: int32 */

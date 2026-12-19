@@ -24,6 +24,14 @@ pub enum DestinationError {
     PrivateNotApproved(IpAddr),
 }
 
+impl DestinationError {
+    /// True when an administrator can fix this by approving the network; the other
+    /// kinds (metadata, link-local, management, unroutable) are never allowed.
+    pub fn approvable(&self) -> bool {
+        matches!(self, DestinationError::Loopback(_) | DestinationError::PrivateNotApproved(_))
+    }
+}
+
 const METADATA: &[&str] = &["169.254.169.254", "100.100.100.200", "fd00:ec2::254"];
 
 fn is_private(ip: &IpAddr) -> bool {
@@ -102,6 +110,17 @@ mod tests {
         assert!(check_destination(ip, &n(&["10.0.0.0/16"]), &[]).is_ok());
         let mapped: IpAddr = "::ffff:10.0.5.4".parse().unwrap();
         assert!(check_destination(mapped, &[], &[]).is_err());
+    }
+
+    #[test]
+    fn ux01_only_loopback_and_private_refusals_are_approvable() {
+        let e = |s: &str, m: &[&str]| check_destination(s.parse().unwrap(), &[], &n(m)).unwrap_err();
+        assert!(e("127.0.0.1", &[]).approvable());
+        assert!(e("10.1.2.3", &[]).approvable());
+        assert!(!e("169.254.169.254", &[]).approvable());
+        assert!(!e("fe80::1", &[]).approvable());
+        assert!(!e("0.0.0.0", &[]).approvable());
+        assert!(!e("10.9.9.9", &["10.9.9.0/24"]).approvable());
     }
 
     #[test]

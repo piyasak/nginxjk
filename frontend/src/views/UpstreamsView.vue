@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { api, errorText, type S } from '../api/client'
 import { can } from '../session'
 import { useLive } from '../live'
 import ErrorBanner from '../components/ErrorBanner.vue'
+import NetworkWarnings, { type BlockedTarget } from '../components/NetworkWarnings.vue'
 
 const pools = ref<S['Pool'][]>([])
 const error = ref<string | null>(null)
@@ -20,6 +21,9 @@ async function load() {
 }
 onMounted(load)
 useLive(['pools'], load)
+
+const blocked = computed<BlockedTarget[]>(() => pools.value.flatMap((p) => (p.network_warnings ?? []).map((w) => ({ pool: p.name, ...w }))))
+const blockedIn = (p: S['Pool']) => (p.network_warnings ?? []).length
 
 const targetsOf = (p: S['Pool']) => (p.targets ?? []).map((t) => t.address).join(', ')
 
@@ -59,13 +63,17 @@ async function runProbe(p: S['Pool']) {
   <h1>Upstream pools</h1>
   <ErrorBanner :error="error" />
   <div v-if="notice" class="notice">{{ notice }}</div>
+  <NetworkWarnings :items="blocked" />
   <table data-testid="pools-table">
     <thead><tr><th>Name</th><th>Kind</th><th>Targets</th><th>Health check</th><th>TLS</th><th></th></tr></thead>
     <tbody>
       <tr v-for="p in pools" :key="p.id">
         <td>{{ p.name }}</td>
         <td>{{ p.kind }}<span v-if="p.service_id" class="small muted"> · service {{ p.service_id.slice(0, 8) }}:{{ p.service_port }}</span></td>
-        <td class="mono">{{ targetsOf(p) || '—' }}</td>
+        <td>
+          <span class="mono">{{ targetsOf(p) || '—' }}</span>
+          <span v-if="blockedIn(p)" class="badge warn" :title="`${blockedIn(p)} target(s) outside approved networks`">network not approved</span>
+        </td>
         <td class="small">{{ p.health?.enabled ? `${p.health.path} every ${p.health.interval_ms}ms` : 'disabled' }}</td>
         <td>{{ p.tls ? 'yes' : 'no' }}</td>
         <td><button v-if="can('probe_pool')" class="secondary" @click="runProbe(p)">Probe</button></td>
@@ -108,6 +116,9 @@ async function runProbe(p: S['Pool']) {
       <label v-if="form.tls">SNI <input v-model="form.tls_server_name" /></label>
       <button type="submit" data-testid="save-pool">Save pool draft</button>
     </form>
-    <p class="muted small">Targets must resolve inside the gateway's approved networks; the server rejects anything else.</p>
+    <p class="muted small">
+      Targets must resolve inside the gateway's approved networks (Settings → Gateway networks). A target outside them is flagged here as soon
+      as you save.
+    </p>
   </div>
 </template>

@@ -5442,6 +5442,28 @@
           }
         }
       },
+      "NetworkWarning": {
+        "type": "object",
+        "required": [
+          "address",
+          "reason"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "suggested_network": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The single-address network an administrator could approve; absent when the\ndestination can never be allowed (metadata, link-local, management, unroutable)."
+          }
+        }
+      },
       "Node": {
         "type": "object",
         "required": [
@@ -6231,7 +6253,8 @@
           "timeouts",
           "max_body_bytes",
           "archived",
-          "version"
+          "version",
+          "network_warnings"
         ],
         "properties": {
           "archived": {
@@ -6270,6 +6293,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "network_warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkWarning"
+            },
+            "description": "Static targets whose IP the gateway would refuse today. Checked only for IP\nliterals: names are resolved by the probe and again by the proxy at connect time."
           },
           "service_id": {
             "type": [

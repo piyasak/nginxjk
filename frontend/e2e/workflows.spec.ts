@@ -48,6 +48,43 @@ test('UI-01 bootstrap the first administrator, then the form disappears', async 
   await expect(page.getByTestId('bootstrap')).toHaveCount(0)
 })
 
+test('UX-01 first-run guidance: checklist, network warning with a pre-filled approval, phone menu', async ({ page }) => {
+  await login(page, ADMIN)
+  // H2: a fresh install says what to do first, and an unpublished proxy is not shown as failing.
+  await expect(page.getByTestId('first-run-progress')).toHaveText('0 of 5 done')
+  await expect(page.getByTestId('proxy-awaiting')).toHaveText('waiting for first publish')
+
+  // H1: the pool saves, and the page says at once that the gateway would refuse its target.
+  await nav(page, 'Upstreams')
+  await page.locator('input[name=pool_name]').fill('e2e-first')
+  await page.locator('input[name=targets]').fill(e2e.backendA)
+  await page.getByTestId('save-pool').click()
+  await expect(page.getByTestId('network-warnings')).toContainText(e2e.backendA)
+  await page.getByTestId('approve-networks').click()
+  await expect(page).toHaveURL(/\/settings\?tab=gateway/)
+  await expect(page.locator('textarea[name=approved_networks]')).toHaveValue(/127\.0\.0\.1\/32/)
+  await expect(page.getByTestId('notice')).toContainText('Review, then Save')
+  await page.getByTestId('save-networks').click()
+  await expect(page.getByTestId('notice')).toContainText('Network settings saved')
+  await nav(page, 'Upstreams')
+  await expect(page.getByTestId('pools-table')).toContainText('e2e-first')
+  await expect(page.getByTestId('network-warnings')).toHaveCount(0)
+  await nav(page, 'Overview')
+  await expect(page.getByTestId('first-run-progress')).toHaveText('2 of 5 done')
+
+  // H3: on a phone the sidebar is a menu and pages use the full width.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const navBar = page.getByRole('navigation', { name: 'Main' })
+  await expect(navBar).toBeHidden()
+  await page.getByTestId('menu-button').click()
+  await navBar.getByRole('link', { name: 'Routes', exact: true }).click()
+  await expect(page).toHaveURL(/\/routes$/)
+  await expect(navBar).toBeHidden()
+  const box = await page.getByTestId('save-route').boundingBox()
+  expect(box && box.x + box.width).toBeLessThanOrEqual(390)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
 test('AC-01 administrator creates users and approves loopback upstream networks', async ({ page }) => {
   await login(page, ADMIN)
   await nav(page, 'Settings')

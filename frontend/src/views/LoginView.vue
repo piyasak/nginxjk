@@ -58,7 +58,11 @@ async function bootstrap() {
     </form>
     <form v-else class="stack" @submit.prevent="bootstrap">
       <div class="notice">No administrator exists yet. Create the first administrator (allowed from the controller host only).</div>
-      <label>Username <input v-model="username" name="username" required pattern="[a-z0-9._-]{3,64}" /></label>
+      <label>
+        Username
+        <input v-model="username" name="username" required pattern="[a-z0-9._\-]{3,64}" aria-describedby="username-rule" />
+        <span id="username-rule" class="small">3–64 characters: lowercase letters, digits, dot, underscore or hyphen.</span>
+      </label>
       <label>Display name <input v-model="displayName" name="display_name" /></label>
       <label>Password (12+ characters) <input v-model="password" name="password" type="password" minlength="12" autocomplete="new-password" required /></label>
       <button type="submit" :disabled="busy" data-testid="bootstrap">Create administrator</button>

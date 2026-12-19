@@ -28,6 +28,8 @@ No component mounts a Docker socket. The agent connects only to the endpoint giv
    - Container: `docker compose -f deploy/compose.yaml exec -T controller rustgate-controller bootstrap-admin --username admin < password-file`
 4. Create named accounts, one per person. Grant roles (viewer, developer, operator, analyst, administrator) globally or scoped to a cluster, gateway or service. There are no shared default passwords.
 5. In **Settings → Gateway networks**, add the approved upstream networks (CIDRs), the trusted proxies (used for X-Forwarded-For) and the management networks.
+   You can do this later. When a pool is saved with an IP target outside the approved networks, **Upstreams** flags it at once. For people allowed to edit networks, it also links to this page with the exact `/32` (or `/128`) filled in. Nothing is saved until you press **Save**. Addresses that can never be an upstream (metadata, link-local, management, unroutable) are flagged without an approve link.
+   Until the first revision is published, **Overview** shows a five-step checklist (networks → pool → route → publish → test request). Each step is ticked from real state, and the proxy shows *waiting for first publish* instead of a failure.
 6. The gateway starts in `development`. When it is ready for production, propose **production activation** from the same page. A second administrator must approve it, and from then on every publish and rollback requires independent approval.
 
 ## 3. Enrolling a Swarm agent and a collector

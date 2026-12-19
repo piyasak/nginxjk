@@ -25,14 +25,20 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 
 - nginx import (IM-01, requested after M5; beyond P0): `crates/nginx-import` parser and analyzer, `POST /api/v1/imports/nginx/analyze|apply`, console **Import nginx** with the in → out map, SSL/TLS and Other settings tabs. D-018 records the mapping rules, and T21 covers untrusted input.
 - First-run usability review (`docs/ux/first-run/`). It walked the local pilot stack from bootstrap to live traffic with a scripted Playwright run, plus a second run that skipped Gateway networks, and captured 28 screenshots. Result: 5 screens and 20 required actions to first traffic. 13 findings: H1 hidden approved-networks prerequisite, H2 empty Overview gives no starting point, H3 sidebar doesn't collapse at 390 px, and M1 an invalid username `pattern` under the `v` flag. None fixed yet.
+- First-run fixes (UX-01, D-019):
+  - H1: pool responses carry `network_warnings` (IP targets checked with the proxy's own rule). Upstreams shows them with a pre-filled, never auto-saved approve link, and invalid revisions explain the fix.
+  - H2: Overview first-run checklist and *waiting for first publish*.
+  - H3: menu and scrolling tables under 760 px.
+  - M1: the username `pattern` now compiles under the `v` flag.
+  - Re-captured on fresh stacks into `docs/ux/first-run/img/after-*`. M2–M6 and L1–L4 are still open.
 
-## Last full verification (2026-12-18)
+## Last full verification (2026-12-19)
 
 | Command | Result |
 |---|---|
 | `make lint` (fmt, clippy -D warnings, vue-tsc, eslint) | pass |
-| `make test` | Rust: 119 passed, 1 ignored (live Swarm, by design), including 16 nginx-import tests. Frontend: 27 passed |
-| `make e2e` | 9 Playwright workflows passed, including `IM-01` |
+| `make test` | Rust: 121 passed, 1 ignored (live Swarm, by design), including 16 nginx-import tests and 2 UX-01 tests. Frontend: 40 passed |
+| `make e2e` | 10 Playwright workflows passed, including `IM-01` and `UX-01` |
 | `make check-openapi` | regeneration is stable; no drift once committed |
 | `make restore-drill` | pass; restore to serving in 0.78 s |
 | `scripts/test-swarm.sh` without lab configuration | refuses with exit 2, as intended |
@@ -52,5 +58,5 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 1. Run the live Swarm test and the Compose stack on a disposable lab, and record the results in the matrix.
 2. Close the console gaps: Overview filters and totals, the topology side panel, loading and retry states, an accessibility pass.
 3. Run the performance gate on the pilot host.
-4. First-run UX follow-ups from `docs/user-journey.md` and the review in `docs/ux/first-run/` (H1–H3 and M1 first): an Overview checklist, a network warning when a pool is saved, a responsive nav, the username pattern fix, a publish step bar, a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
+4. Remaining first-run UX findings in `docs/ux/first-run/` (M2–M6, L1–L4; H1–H3 and M1 are done): an empty-pool hint on Routes, a publish step bar and post-publish test hint, clearer probe outcome, labelled grant controls, grouped import warnings. From `docs/user-journey.md`: a hint naming the bootstrap CLI, an approval countdown, copy buttons for one-time secrets.
 5. nginx import follow-ups: follow `include` when several files are uploaded together, per-row host override for catch-all servers, and an option to keep nginx `backup` servers once RustGate supports standby targets.
