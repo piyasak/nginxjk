@@ -8,6 +8,10 @@ It has four parts:
 - a manager-side Swarm agent that connects over mutual TLS
 - a Falco telemetry collector
 
+The console can also import an existing nginx reverse-proxy configuration (**Import nginx**). It shows each site and location mapped from inbound request to outbound pool, with SSL and other settings, and creates the result as drafts. This is an addition beyond P0; see `docs/operations.md` §4a.
+
+Every TLS link uses the hybrid post-quantum key exchange **X25519MLKEM768** (ML-KEM-768 + X25519). Internal links (agents, collectors, controller → proxy admin API) accept nothing else. Public HTTPS prefers it and falls back to classical groups for older clients. See D-020 in `docs/decisions.md` and `docs/operations.md` §4b.
+
 `RustGate-PRD.md` is the product contract (P0). `docs/STATUS.md` records progress and evidence. `docs/test-matrix.md` maps every requirement to its tests.
 
 ## Layout
@@ -27,7 +31,7 @@ It has four parts:
 
 ## Prerequisites
 
-- Rust stable (1.97 tested; `rust-toolchain.toml`), plus a C toolchain, cmake, pkg-config and libssl-dev for Pingora
+- Rust stable (1.97 tested; `rust-toolchain.toml`), plus a C toolchain, cmake, pkg-config and libssl-dev for Pingora and aws-lc-rs (OpenSSL itself is vendored at build time)
 - Node.js 22 LTS and npm
 - PostgreSQL 16 server binaries (`initdb`, `pg_ctl`). `scripts/pg-local.sh` runs a disposable instance in `.data/pg` on 127.0.0.1:55432
 - python3 and openssl, used by the scripts
@@ -37,7 +41,31 @@ Linux x86_64 is tested. macOS should work for local runs, but this has not been 
 
 `make prereqs` checks that the tools are present.
 
-## Quick start
+## Install (one command)
+
+You only need Docker with Compose v2 and openssl. You don't need Rust, Node or PostgreSQL on the machine.
+
+```bash
+git clone https://github.com/piyasak/nginxjk.git rustgate && cd rustgate && ./install.sh
+```
+
+`./install.sh` runs these steps:
+1. It checks Docker and shows which Docker context it will use.
+2. It creates the secrets in `deploy/secrets/`, including the post-quantum admin-link certificate.
+3. It builds the images and starts the pilot stack from `deploy/compose.yaml`.
+4. It waits for the controller.
+5. It creates the first administrator with a random password, saved in `deploy/secrets/admin-password` (mode 0600).
+
+When it finishes, it prints the console address (http://127.0.0.1:8088). Sign in and follow the checklist on the Overview page.
+
+- `./install.sh --demo` gives a labelled demo instead, with fixture backends, a sample route and a simulated Swarm agent.
+- `./install.sh --admin-user NAME` picks the administrator's username.
+- Run `./install.sh` again to update. It keeps data, secrets and users.
+- To stop, run `docker compose -f deploy/compose.yaml --profile demo down`. Data is kept.
+
+It never touches a Swarm, and nothing in the stack mounts the Docker socket.
+
+## Quick start (development, without Docker)
 
 ```bash
 make demo
@@ -59,7 +87,7 @@ For a pilot-profile stack with no fixtures, where you create the first administr
 make dev
 ```
 
-With Docker Compose:
+The manual Compose steps, which `./install.sh` performs for you:
 
 ```bash
 make compose-up
@@ -93,9 +121,12 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 
 ## Documentation
 
-- `docs/operations.md`: operator guide, configuration, migrations, backup and restore, upgrades
+- `docs/operations.md`: operator guide, nginx import (§4a), post-quantum TLS (§4b), configuration, migrations, backup and restore, upgrades
 - `docs/threat-model.md`: assets, trust boundaries, threats and mitigations, residual risk
 - `docs/test-matrix.md`: requirement → test, with live versus fixture evidence marked
 - `docs/pilot-report.md`: section 7 measurements, the restore drill and known limitations
 - `docs/decisions.md`: design decisions and assumptions
+- `docs/user-journey.md` and `docs/user-journey.html`: first-time-use journey and UI map
+- `docs/ux/first-run/`: first-run usability review with real screenshots of the local app, an annotated UI map (`index.html`) and prioritised findings (`README.md`)
+- `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
 - `docs/STATUS.md`: milestone log and the commands that were run

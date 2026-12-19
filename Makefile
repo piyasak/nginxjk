@@ -8,7 +8,7 @@ TEST_ENV := RUSTGATE_REQUIRE_DB=1 RUSTGATE_TEST_DATABASE_URL=$(PG_URL)/postgres
 COMPOSE := docker compose -f deploy/compose.yaml
 
 .PHONY: help prereqs build frontend dev demo test test-rust test-frontend lint e2e qg qg-full restore-drill \
-        openapi check-openapi down test-swarm compose-up compose-demo compose-down ci
+        openapi check-openapi down test-swarm install compose-up compose-demo compose-down ci
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -75,6 +75,9 @@ down: ## Stop the local PostgreSQL started by these targets
 
 test-swarm: ## Opt-in live test against a DISPOSABLE lab Swarm (see scripts/test-swarm.sh)
 	scripts/test-swarm.sh
+
+install: ## One command: secrets, build, start the Compose stack, first administrator (./install.sh)
+	./install.sh
 
 compose-up: ## Build and start the pilot stack with Docker Compose (explicit Docker use)
 	scripts/gen-secrets.sh

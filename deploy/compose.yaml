@@ -40,7 +40,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       proxy: { condition: service_healthy }
-    secrets: [master.key, proxy-admin-token, postgres-password]
+    secrets: [master.key, proxy-admin-token, postgres-password, proxy-admin-ca]
     entrypoint: ["/bin/sh", "-c"]
     # The database URL is assembled from the secret file so the password never sits in the
     # compose file or in another service's environment.
@@ -51,7 +51,9 @@ services:
     environment:
       RUSTGATE_PROFILE: ${RUSTGATE_PROFILE:-pilot}
       RUSTGATE_MASTER_KEY_FILE: /run/secrets/master.key
-      RUSTGATE_PROXY_ADMIN_URL: http://proxy:9180
+      # TLS 1.3 with the X25519MLKEM768 hybrid only; the CA is the one gen-secrets.sh made.
+      RUSTGATE_PROXY_ADMIN_URL: https://proxy:9180
+      RUSTGATE_PROXY_ADMIN_CA_FILE: /run/secrets/proxy-admin-ca
       RUSTGATE_PROXY_ADMIN_TOKEN_FILE: /run/secrets/proxy-admin-token
       RUSTGATE_AGENT_SERVER_NAMES: controller,localhost
       RUSTGATE_COOKIE_SECURE: ${RUSTGATE_COOKIE_SECURE:-false}
@@ -65,9 +67,14 @@ services:
     build: { context: .., target: proxy }
     image: rustgate/proxy:local
     <<: *hardening
-    secrets: [proxy-admin-token]
+    secrets: [proxy-admin-token, proxy-admin-tls-cert, proxy-admin-tls-key]
     environment:
       RUSTGATE_PROXY_ADMIN_TOKEN_FILE: /run/secrets/proxy-admin-token
+      # Admin API over TLS (PQ-only); the image healthcheck probes it pinned to this cert.
+      RUSTGATE_PROXY_ADMIN_TLS_CERT: /run/secrets/proxy-admin-tls-cert
+      RUSTGATE_PROXY_ADMIN_TLS_KEY: /run/secrets/proxy-admin-tls-key
+      # Public HTTPS: X25519MLKEM768 first, classical fallback for older clients.
+      RUSTGATE_PROXY_TLS_KX: ${RUSTGATE_PROXY_TLS_KX:-pq-preferred}
       RUSTGATE_PROXY_HTTPS: 0.0.0.0:8443
       RUST_LOG: ${RUST_LOG:-info}
     volumes: [proxy-state:/var/lib/rustgate-proxy]
@@ -148,3 +155,6 @@ secrets:
   master.key: { file: ./secrets/master.key }
   proxy-admin-token: { file: ./secrets/proxy-admin-token }
   postgres-password: { file: ./secrets/postgres-password }
+  proxy-admin-ca: { file: ./secrets/admin-ca.pem }
+  proxy-admin-tls-cert: { file: ./secrets/admin-tls.pem }
+  proxy-admin-tls-key: { file: ./secrets/admin-tls.key }

@@ -222,6 +222,9 @@ impl ProxyHttp for Gateway {
         if let Some(ca) = &self.upstream_ca {
             peer.options.ca = Some(ca.clone());
         }
+        // Offer the X25519MLKEM768 hybrid first; classical groups stay as fallback
+        // because upstream services are outside RustGate's control (D-020).
+        peer.options.curves = Some(std::borrow::Cow::Borrowed(rustgate_pqtls::KxPolicy::PqPreferred.openssl_groups()));
         Ok(Box::new(peer))
     }
 
@@ -311,6 +314,12 @@ impl ProxyHttp for Gateway {
         }
         let req = session.req_header();
         let path = redact_query(&req.uri.to_string());
+        let tls_group = session
+            .digest()
+            .and_then(|d| d.ssl_digest.as_ref())
+            .and_then(|s| s.extension.get::<crate::tls::TlsGroup>())
+            .map(|g| g.0.clone())
+            .unwrap_or_else(|| "-".into());
         tracing::info!(
             target: "access",
             request_id = %ctx.request_id,
@@ -321,6 +330,7 @@ impl ProxyHttp for Gateway {
             client = ?ctx.client_ip,
             status,
             latency_ms = latency,
+            tls_group = %tls_group,
             error = ?e.map(|e| e.etype().as_str()),
         );
     }

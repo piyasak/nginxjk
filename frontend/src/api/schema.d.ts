@@ -394,6 +394,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/nginx/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["analyze_nginx"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/nginx/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["apply_nginx"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents": {
         parameters: {
             query?: never;
@@ -958,6 +990,28 @@ export interface components {
             evidence: components["schemas"]["Event"][];
             incidents: string[];
         };
+        AnalyzeNginx: {
+            /** @description nginx configuration text (at most 1 MiB). Not stored. */
+            config: string;
+            /** Format: uuid */
+            gateway_id?: string | null;
+        };
+        ApplyNginx: {
+            /** @description The same configuration text that was analyzed. */
+            config: string;
+            /** @description `digest` from the analysis the user reviewed. */
+            digest: string;
+            /** Format: uuid */
+            gateway_id?: string | null;
+            /** @description Mapping keys to create routes for. */
+            mappings: string[];
+        };
+        ApplyResult: {
+            digest: string;
+            policies: components["schemas"]["CreatedRef"][];
+            pools: components["schemas"]["CreatedRef"][];
+            routes: components["schemas"]["CreatedRoute"][];
+        };
         ApprovalView: {
             /** Format: uuid */
             approver: string;
@@ -1204,6 +1258,18 @@ export interface components {
             /** @description HTTPS URL whose host is in the controller's webhook allowlist. */
             url: string;
         };
+        CreatedRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CreatedRoute: {
+            host: string;
+            /** Format: uuid */
+            id: string;
+            key: string;
+            prefix: string;
+        };
         Delivery: {
             /** Format: uuid */
             alert_id?: string | null;
@@ -1240,6 +1306,11 @@ export interface components {
             host: string;
             prefix: string;
         };
+        /**
+         * @description What happens to a directive in RustGate.
+         * @enum {string}
+         */
+        Effect: "migrated" | "approximated" | "automatic" | "not_migrated";
         EnrollmentToken: {
             /** @description Controller CA certificate the agent uses to authenticate the first connection. */
             ca_pem: string;
@@ -1403,6 +1474,27 @@ export interface components {
             /** Format: date-time */
             revoked_at?: string | null;
         };
+        ImportPlan: {
+            /** @description SHA-256 of the uploaded text, so an apply can be tied to what was reviewed. */
+            digest: string;
+            /** @description Main, events and http-level directives outside server blocks. */
+            global: components["schemas"]["Setting"][];
+            policies: components["schemas"]["PolicyPlan"][];
+            pools: components["schemas"]["PoolPlan"][];
+            servers: components["schemas"]["ServerPlan"][];
+            summary: components["schemas"]["Summary"];
+        };
+        Inbound: {
+            /** @description location argument as written, e.g. `/api/` or `= /health`. */
+            location: string;
+            /** @description `prefix`, `exact`, `regex` or `named`. */
+            match_kind: string;
+            ports: number[];
+            /** @description `http`, `https` or `http+https`. */
+            scheme: string;
+            /** @description server_name entry as written. */
+            server_name: string;
+        };
         Incident: {
             /** Format: int64 */
             alert_count: number;
@@ -1476,6 +1568,12 @@ export interface components {
             /** Format: uuid */
             alert_id: string;
         };
+        Listen: {
+            /** Format: int32 */
+            port: number;
+            raw: string;
+            ssl: boolean;
+        };
         Listing_Node: {
             /** @description `fresh`, `stale` or `unknown`; stale data is shown with this label and disables writes. */
             freshness: string;
@@ -1542,6 +1640,22 @@ export interface components {
             password: string;
             username: string;
         };
+        Mapping: {
+            blockers: string[];
+            inbound: components["schemas"]["Inbound"];
+            /** @description Stable key: `server line:location line:host`. */
+            key: string;
+            /** Format: int32 */
+            line: number;
+            outbound?: null | components["schemas"]["Outbound"];
+            route: components["schemas"]["RouteDraft"];
+            /** Format: int32 */
+            server_line: number;
+            settings: components["schemas"]["Setting"][];
+            status: components["schemas"]["Status"];
+            tls?: null | components["schemas"]["TlsInfo"];
+            warnings: string[];
+        };
         Me: {
             csrf_token: string;
             display_name: string;
@@ -1564,6 +1678,15 @@ export interface components {
             requests: number;
             /** Format: double */
             window_secs: number;
+        };
+        NetworkWarning: {
+            address: string;
+            reason: string;
+            /**
+             * @description The single-address network an administrator could approve; absent when the
+             *     destination can never be allowed (metadata, link-local, management, unroutable).
+             */
+            suggested_network?: string | null;
         };
         Node: {
             address?: string | null;
@@ -1588,6 +1711,16 @@ export interface components {
             /** Format: int64 */
             spec_version: number;
             state: string;
+        };
+        Outbound: {
+            /** @description URI part of proxy_pass, if any. */
+            path?: string | null;
+            /** @description proxy_pass argument as written. */
+            proxy_pass: string;
+            scheme: string;
+            targets: string[];
+            /** @description nginx upstream block name, when proxy_pass names one. */
+            upstream?: string | null;
         };
         Overview: {
             clusters: components["schemas"]["ClusterSummary"][];
@@ -1722,6 +1855,16 @@ export interface components {
             /** Format: int32 */
             rate_per_sec?: number | null;
         };
+        PolicyPlan: {
+            allow_cidrs: string[];
+            /** Format: int32 */
+            burst?: number | null;
+            deny_cidrs: string[];
+            name: string;
+            /** Format: int32 */
+            rate_per_sec?: number | null;
+            used_by: string[];
+        };
         PolicySpec: {
             allow_cidrs: string[];
             /** Format: int32 */
@@ -1747,6 +1890,11 @@ export interface components {
             /** Format: int64 */
             max_body_bytes: number;
             name: string;
+            /**
+             * @description Static targets whose IP the gateway would refuse today. Checked only for IP
+             *     literals: names are resolved by the probe and again by the proxy at connect time.
+             */
+            network_warnings: components["schemas"]["NetworkWarning"][];
             /** Format: uuid */
             service_id?: string | null;
             /** Format: int32 */
@@ -1757,6 +1905,27 @@ export interface components {
             tls_server_name?: string | null;
             /** Format: int64 */
             version: number;
+        };
+        PoolPlan: {
+            /** Format: int64 */
+            connect_ms: number;
+            /** Format: int32 */
+            line: number;
+            /** Format: int64 */
+            max_body_bytes?: number | null;
+            name: string;
+            /** Format: int64 */
+            response_header_ms: number;
+            /** @description Upstream-block directives and what happens to them. */
+            settings: components["schemas"]["Setting"][];
+            /** @description `upstream <name>` or `proxy_pass`. */
+            source: string;
+            targets: string[];
+            tls: boolean;
+            tls_server_name?: string | null;
+            /** Format: int64 */
+            upgrade_idle_ms: number;
+            used_by: string[];
         };
         PoolSpec: {
             health: components["schemas"]["HealthSpec"];
@@ -1868,6 +2037,17 @@ export interface components {
             version: number;
             websocket: boolean;
         };
+        RouteDraft: {
+            force_https: boolean;
+            host?: string | null;
+            /** @description Name of the policy in `ImportPlan.policies`. */
+            policy?: string | null;
+            /** @description Name of the pool in `ImportPlan.pools`. */
+            pool?: string | null;
+            prefix?: string | null;
+            strip_prefix: boolean;
+            websocket: boolean;
+        };
         RouteHealth: {
             enabled: boolean;
             /** Format: int64 */
@@ -1916,6 +2096,17 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ServerPlan: {
+            /** Format: int32 */
+            line: number;
+            listen: components["schemas"]["Listen"][];
+            mappings: components["schemas"]["Mapping"][];
+            names: string[];
+            /** @description `proxy`, `redirect` (HTTP to HTTPS) or `other`. */
+            role: string;
+            /** @description Server-level directives that are not inherited by locations. */
+            settings: components["schemas"]["Setting"][];
+        };
         Service: {
             /** Format: uuid */
             cluster_id: string;
@@ -1952,6 +2143,16 @@ export interface components {
             redacted_spec: Record<string, never>;
             /** Format: int64 */
             spec_version: number;
+        };
+        /** @description One directive and its fate. */
+        Setting: {
+            directive: string;
+            effect: components["schemas"]["Effect"];
+            /** Format: int32 */
+            line: number;
+            message: string;
+            /** @description Arguments as written, with secret values redacted. */
+            value: string;
         };
         SimulationRequest: {
             forwarded_for?: string | null;
@@ -2040,6 +2241,19 @@ export interface components {
             /** Format: int64 */
             spool_bytes: number;
         };
+        /** @enum {string} */
+        Status: "ready" | "attention" | "blocked";
+        Summary: {
+            attention: number;
+            blocked: number;
+            https_mappings: number;
+            mappings: number;
+            not_migrated: number;
+            policies: number;
+            pools: number;
+            ready: number;
+            servers: number;
+        };
         TargetSpec: {
             /** @description `host:port`. Resolved and checked against network policy at connection time. */
             address: string;
@@ -2066,6 +2280,14 @@ export interface components {
             response_header_ms: number;
             /** Format: int64 */
             upgrade_idle_ms: number;
+        };
+        TlsInfo: {
+            /** @description Filled by the controller when an existing certificate covers the host. */
+            certificate_id?: string | null;
+            certificate_name?: string | null;
+            certificate_path?: string | null;
+            key_path?: string | null;
+            protocols: string[];
         };
         Topology: {
             edges: components["schemas"]["TopologyEdge"][];
@@ -2893,6 +3115,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    analyze_nginx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyzeNginx"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPlan"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    apply_nginx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyNginx"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyResult"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

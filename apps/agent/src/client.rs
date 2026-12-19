@@ -66,8 +66,7 @@ pub async fn enroll(controller: &str, ca_pem: &str, token: &str, kind: &str, nam
     let csr = params.serialize_request(&key)?;
     let client = reqwest::Client::builder()
         .no_proxy()
-        .tls_built_in_root_certs(false)
-        .add_root_certificate(reqwest::Certificate::from_pem(ca_pem.as_bytes())?)
+        .use_preconfigured_tls(rustgate_pqtls::client_config(rustgate_pqtls::KxPolicy::PqOnly, ca_pem, None)?)
         .timeout(Duration::from_secs(20))
         .build()?;
     let resp = client
@@ -91,13 +90,8 @@ pub async fn enroll(controller: &str, ca_pem: &str, token: &str, kind: &str, nam
 }
 
 /// HTTP client presenting the enrolled certificate and trusting only the controller CA.
+/// Post-quantum only (X25519MLKEM768, TLS 1.3), matching the controller's agent listener.
 pub fn mtls_client(id: &Identity) -> anyhow::Result<reqwest::Client> {
-    let ident = reqwest::Identity::from_pem(format!("{}\n{}", id.cert_pem, id.key_pem).as_bytes())?;
-    Ok(reqwest::Client::builder()
-        .no_proxy()
-        .tls_built_in_root_certs(false)
-        .add_root_certificate(reqwest::Certificate::from_pem(id.ca_pem.as_bytes())?)
-        .identity(ident)
-        .timeout(Duration::from_secs(30))
-        .build()?)
+    let tls = rustgate_pqtls::client_config(rustgate_pqtls::KxPolicy::PqOnly, &id.ca_pem, Some((&id.cert_pem, &id.key_pem)))?;
+    Ok(reqwest::Client::builder().no_proxy().use_preconfigured_tls(tls).timeout(Duration::from_secs(30)).build()?)
 }

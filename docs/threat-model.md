@@ -17,8 +17,8 @@ Scope: the P0 pilot of RustGate. One controller, one gateway proxy, one Swarm cl
 ## Trust boundaries
 
 1. Browser ↔ console API: session cookie plus CSRF token, over HTTPS outside loopback.
-2. Controller ↔ proxy admin API: a bearer token on a private network.
-3. Controller ↔ agent and collector: mutual TLS with an internal CA. The certificate CN is `{kind}:{id}`, and every request is checked against the database.
+2. Controller ↔ proxy admin API: TLS 1.3 with X25519MLKEM768 only, trusted through a dedicated admin CA, plus a bearer token, on a private network (D-020).
+3. Controller ↔ agent and collector: mutual TLS 1.3 with X25519MLKEM768 only and an internal CA. The certificate CN is `{kind}:{id}`, and every request is checked against the database.
 4. Agent ↔ Swarm manager API: an explicit endpoint only. No generic Docker API forwarding.
 5. Proxy ↔ upstreams: only addresses inside approved networks.
 6. Untrusted data entering the system: log lines, Falco output, service labels, imported names, forwarded headers, webhook responses.
@@ -45,15 +45,20 @@ Scope: the P0 pilot of RustGate. One controller, one gateway proxy, one Swarm cl
 | T16 | **T**: XSS from untrusted labels, log lines or YAML | The console never uses `v-html` (an eslint error). All values render as text. A strict CSP and `X-Frame-Options: DENY` are set on every response | `DiffList` "escapes untrusted labels", eslint `vue/no-v-html` |
 | T17 | **D**: telemetry flood or collector outage | A bounded disk spool drops the oldest data and counts the drops. TEL-01 coverage gap. Batch size is capped | `soc02_spool_is_bounded_and_counts_drops`, `tel01_missing_heartbeat_opens_coverage_gap` |
 | T18 | **I**: simulated data mistaken for real | Fixtures exist only in the demo profile, are labelled `simulated` end to end, and a demo banner is shown. The pilot profile rejects simulated inputs | `sw01_pilot_refuses_simulated_inputs`, unit test "pass the simulated flag to every SimBadge", e2e `SW-01` |
-| T19 | **I**: the proxy admin API is exposed | It binds only on the private admin network (never published in Compose), requires a token of at least 32 characters, and the token file is read at start | `admin_api_requires_token` |
+| T19 | **I**: the proxy admin API is exposed | It binds only on the private admin network (never published in Compose), requires a token of at least 32 characters, and the token file is read at start. It is served over PQ-only TLS, and the controller refuses plain HTTP to a non-loopback proxy | `admin_api_requires_token`, `pq03_admin_listener_is_pq_only_tls`, `pq03_admin_link_requires_tls_off_loopback` |
+| T22 | **I**: harvest now, decrypt later. Traffic recorded today is decrypted once a quantum computer can break X25519/ECDH | Hybrid X25519MLKEM768 key exchange on every link (D-020). PQ-only on internal links (agent, collector, admin API). PQ-preferred with logged fallback on public HTTPS and upstreams, and `--tls-kx pq-only` when every client supports it | `pq01_*` (pqtls), `pq01_agent_listener_requires_ml_kem_768`, `pq02_*`, `pq03_*`, `soc_falco_…_signed_webhook` (PQ-only receiver) |
+| T21 | **T/I/D**: an uploaded nginx file is hostile: oversized, deeply nested, contains secrets or markup, or tries to make the controller read files or resolve hosts | Parsed in memory with byte, token and depth limits; never stored (only its SHA-256 is audited); `include` is not followed and nothing is resolved; header and secret values are redacted before they leave the controller; the console renders all of it as text; apply re-parses server-side, requires the reviewed digest and creates drafts only, which still need revision, approval and publish. A location nginx protects with authentication (`auth_basic`, `auth_request`, `auth_jwt`, `ssl_verify_client`) is blocked, so it can't become an open route | `enforces_limits_on_untrusted_input`, `im01_secrets_in_imported_config_are_redacted`, `im01_authenticated_locations_are_blocked`, `im01_nginx_import_creates_drafts_that_publish_and_serve`, unit `ImportView` (script text stays text) |
 | T20 | **E**: the developer's real Swarm is touched by tests | No automatic Docker connection. The live test needs an explicit endpoint, `CONFIRM=disposable` and a `rustgate.test=disposable` manager label | `docker_adapter_requires_explicit_endpoint_scheme`, `scripts/test-swarm.sh` |
 
 ## Residual risks and assumptions
 
-- **The proxy admin channel uses a bearer token, not mTLS.** It relies on network isolation (D-002). An attacker on the management network who also holds the token can push snapshots, although the snapshots are still validated.
+- **The proxy admin channel authenticates the controller with a bearer token, not a client certificate.** The channel is encrypted (D-020), but an attacker on the management network who holds the token can push snapshots. The snapshots are still validated.
 - **The master key is a file on disk.** There is no HSM or KMS integration in P0. Anyone who obtains the host can read it and decrypt secrets.
 - **The agent necessarily holds manager-API power.** A compromised agent host is a compromised cluster. RustGate limits what the controller can ask of the agent; it cannot limit the host itself.
 - **The console has no built-in TLS.** A TLS-terminating proxy is required beyond loopback, and `RUSTGATE_COOKIE_SECURE=true` must be set.
 - **Single controller instance.** There is no HA, and jobs are executed by the one worker.
-- **The ring crypto provider is used for the agent channel** (D-008); it lacks post-quantum key exchange.
+- **Post-quantum protection covers key exchange only** (D-020).
+  - Certificates are still ECDSA, so authentication relies on classical signatures.
+  - Public clients without ML-KEM fall back to X25519 unless the listener runs `pq-only`.
+  - PostgreSQL TLS depends on the database server's OpenSSL.
 - **Moderate npm audit findings remain** in development-only dependencies (glob/minimatch via `@vue/test-utils` → js-beautify). They are not shipped in the console bundle.

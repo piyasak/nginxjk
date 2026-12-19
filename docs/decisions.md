@@ -1,14 +1,16 @@
 # Decisions and assumptions
 
-1. **Dependency versions.** Pinned to well-established majors whose APIs were verified by compiling: axum 0.8, sqlx 0.8 (runtime queries, no compile-time DB), utoipa 5, rcgen 0.13, rustls 0.23, reqwest 0.12, pingora 0.9 with the `openssl` feature (system libssl). Newer majors existed (sqlx 0.9, utoipa 6, rand 0.10) but were not needed.
-2. **Proxy admin channel.** Controller pushes snapshots to the proxy's private admin listener with a bearer token (>= 32 chars) read from a file. The listener must only bind on the private admin network. Agent and collector channels use mutual TLS as required; the proxy channel uses a token because the proxy is co-deployed on the private network and holds no administrator credentials.
+1. **Dependency versions.** Pinned to well-established majors whose APIs were verified by compiling: axum 0.8, sqlx 0.8 (runtime queries, no compile-time DB), utoipa 5, rcgen 0.13, rustls 0.23, reqwest 0.12, pingora 0.9 with the `openssl` feature (OpenSSL 3.6.3 vendored through `openssl-src`; see D-020). Newer majors existed (sqlx 0.9, utoipa 6, rand 0.10) but were not needed.
+2. **Proxy admin channel.** Controller pushes snapshots to the proxy's private admin listener with a bearer token (>= 32 chars) read from a file. The listener must only bind on the private admin network. Agent and collector channels use mutual TLS as required; the proxy channel uses a token because the proxy is co-deployed on the private network and holds no administrator credentials. D-020 adds TLS 1.3 with X25519MLKEM768 only to this channel; the token is still required.
 3. **Snapshot digest.** `GatewaySnapshot::digest()` covers the revision number so each revision is distinguishable; `content_digest()` excludes it and is used to show that a rollback restores identical content.
 4. **Loopback upstreams.** Loopback destinations are blocked unless the gateway's approved network list explicitly contains them. Only the demo/test profile approves 127.0.0.0/8. Metadata and link-local addresses are always blocked, even if approved.
 5. **Health start state.** New targets start healthy and are removed after 3 consecutive failed probes (PRD PX-02 wording). Probes treat 2xx/3xx as success and never follow redirects.
 6. **Retries.** The proxy never retries automatically (connection failures return 502); this trivially satisfies "never replay a non-idempotent request".
 7. **Encoded paths.** Encoded `/`, `\`, `.`, `%`, control bytes, `.`/`..` segments and empty interior segments (`//`) are rejected with 400 before matching.
 
-## D-008 rustls crypto provider for the agent channel
+## D-008 rustls crypto provider for the agent channel (superseded by D-020)
+
+Replaced: rustls now uses aws-lc-rs with ML-KEM-768. The original note follows.
 
 rustls 0.23.48 deprecated `crypto::ring::default_provider()` because ring has no
 post-quantum key exchange. The agent mTLS listener and clients use ring explicitly
@@ -52,3 +54,47 @@ Section 7 targets are proposals to be measured. Tests run scaled sizes in `make 
 ## D-017 Frontend toolchain
 
 TypeScript 5.9 rather than 7, because typescript-eslint requires TypeScript < 6.1. `@playwright/test` 1.63 matches the Chromium preinstalled in the build environment. npm audit reports moderate findings in development-only transitive dependencies (glob/minimatch via `@vue/test-utils` → js-beautify). They are not shipped in the bundle and have been left as they are.
+
+## D-018 nginx import (addition beyond P0)
+
+Requested after the P0 milestones. The parser is a separate pure crate (`crates/nginx-import`), with no I/O: it never reads `include`d files or certificate files, and never resolves names, because the input is untrusted text. Analysis and apply are separate calls. Apply re-parses the text server-side and requires the digest the user reviewed, so a client can't submit an altered plan. It creates drafts only, in one transaction, so publishing keeps every existing guard: validation, approved networks, approval and the audited job.
+
+Mapping choices:
+- One route per `server_name` × `location`. RustGate routes need an exact host, so regex and wildcard names are reported, not guessed.
+- Pools are deduplicated by targets plus pool-level settings. Timeouts and body size live on the pool in RustGate, so locations with different values get pool variants (`name-2`).
+- nginx `allow`/`deny` is first-match, and RustGate policies are deny-wins. Overlaps where nginx would allow first are flagged as *Behaves differently*.
+- `limit_req` rates in r/m round up to r/s. A missing burst becomes the rate.
+- **Authentication blocks the row.** RustGate can't enforce nginx authentication: `auth_basic`, `auth_request`, `auth_jwt` and `ssl_verify_client` (`on`, `optional` or `optional_no_ca`). A route made without it would serve the location to anyone. So a mapping where any of these is in effect cannot be imported. The rule follows nginx inheritance from `http` and `server`, and `off` lifts it. Protect the upstream itself, then remove the directive and import again. Added after the security review; previously these rows were only flagged.
+- An HTTP server that only redirects to HTTPS folds into Force HTTPS. Apply sets it only when a certificate is attached, so clients aren't sent to a host that can't serve TLS yet.
+- `proxy_read_timeout` becomes the response-header timeout (and the WebSocket idle timeout), which is approximate: nginx measures time between reads.
+
+## D-019 First-run guidance (addition beyond P0)
+
+From the usability review in `docs/ux/first-run/` (H1–H3, M1).
+- **Network warnings come from the server.** Pool responses carry `network_warnings`, computed with the same `check_destination` rule the proxy enforces, so the console never re-implements policy. Only IP-literal targets are checked. Names would need DNS on every list call; they are still checked by the probe and by the proxy at connect time.
+- **Pre-filled, never auto-saved.** The approve link suggests the single address (`/32` or `/128`), the narrowest grant that fixes the warning, not a wider range. Settings accepts only plain CIDRs from the query string, adds them to the form, and changes nothing until an administrator saves. Destinations that are never allowed get no approve link.
+- **Checklist from real state only.** Overview ticks each step from the overview, pools and gateway data. It hides when the first route has traffic, when the gateway has published more than once (traffic is only counted over 15 minutes), or when the user hides it (per browser). People who cannot save route drafts don't see it.
+- **Unpublished is not failing.** Before the first publish the proxy reports `not_ready` because it has no snapshot. Overview labels that *waiting for first publish* and draws the gateway node as unknown.
+- **Narrow screens.** Below 760 px the sidebar becomes a menu and tables scroll sideways rather than being clipped.
+
+## D-020 Post-quantum key exchange: X25519MLKEM768 (addition beyond P0; supersedes D-008)
+
+Requested after M5. Every TLS connection RustGate makes or accepts uses the hybrid group `X25519MLKEM768` (ML-KEM-768 combined with X25519, IANA 0x11EC). Recorded traffic stays confidential unless *both* ML-KEM-768 and X25519 are broken, which addresses "harvest now, decrypt later". It is the group browsers and OpenSSL 3.5+ already prefer.
+
+- **Two policies** (`crates/pqtls`):
+  - *pq-only*: TLS 1.3 with `X25519MLKEM768` only, where RustGate controls both ends: agent and collector mTLS, and the controller → proxy admin API. A peer without ML-KEM is refused, never silently downgraded.
+  - *pq-preferred*: `X25519MLKEM768` first, then X25519, P-256 and P-384 (TLS 1.2 still allowed), where the peer is outside RustGate's control: public HTTPS, proxy → upstream, proxy health checks, the pool probe and webhooks.
+- **Libraries.** rustls uses aws-lc-rs (ring has no ML-KEM). Every binary calls `rustgate_pqtls::install_default()` first, which makes pq-preferred the process default, so reqwest and sqlx clients inherit it. The proxy's Pingora uses OpenSSL 3.6.3, vendored at build time, which has ML-KEM natively. The listener sets its groups with `set_groups_list`, and upstream connections set them through `PeerOptions.curves`. The build image and CI already install cmake and clang, which was the condition D-008 named.
+- **Public HTTPS** is pq-preferred by default. `--tls-kx pq-only` (`RUSTGATE_PROXY_TLS_KX`) refuses clients without ML-KEM, and so also refuses TLS 1.2. The access log's `tls_group` field records the negotiated group per request, in OpenSSL's spelling (`X25519MLKEM768`, `x25519`, `secp256r1`), so operators can measure fallback before switching.
+- **Admin link.** It was plain HTTP with a bearer token (item 2). With `--admin-tls-cert`/`--admin-tls-key`, the proxy serves the admin API over pq-only TLS. The controller needs `RUSTGATE_PROXY_ADMIN_CA_FILE` for an `https://` admin URL, and refuses to start with plain `http://` to a non-loopback host unless `RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN=true`. Loopback stays allowed for single-host development. `scripts/gen-admin-tls.sh` creates a one-off CA, signs the listener certificate and discards the CA key, so nothing else can be signed by it. The container healthcheck probes over TLS, pinned to the listener's own certificate.
+- **Not changed.** Certificates and signatures stay ECDSA/RSA: browsers and public CAs don't support ML-DSA certificates yet, and a quantum attacker can only forge authentication at handshake time, not retroactively. At-rest encryption is already AES-256-GCM with a 256-bit key. PostgreSQL TLS (sqlx) inherits pq-preferred, but whether ML-KEM is used depends on the server (OpenSSL 3.5+). This is not verified here, because the local database runs without TLS.
+- **Upgrade order.** Agents and collectors built before this change offer no ML-KEM, so the PQ-only agent listener refuses them. Upgrade them together with the controller.
+
+## D-021 One-command install (addition beyond P0)
+
+`./install.sh` wraps the documented Compose path so that a first install is a single command and needs only Docker, Compose v2 and openssl.
+- **Docker use is explicit and visible.** It runs only when the user runs it. It prints the Docker context it will use, and it fails with a clear message when Docker is missing or not running.
+- **No Swarm.** It never initializes or changes a Swarm, and nothing in the stack mounts the Docker socket.
+- **First administrator.** The bootstrap endpoint stays loopback-only. The installer calls `rustgate-controller bootstrap-admin` inside the controller container, as the manual steps do. The password is random (32 characters), written 0600 to `deploy/secrets/admin-password` and never printed. If users already exist, it reports that and changes nothing.
+- **Idempotent.** Secrets are kept, the stack is rebuilt in place, and the administrator is not recreated. A remote `curl | sh` installer would need published images and a public repository; neither exists yet, so it is not provided.
+

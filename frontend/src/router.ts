@@ -8,6 +8,7 @@ export const router = createRouter({
     { path: '/', component: () => import('./views/OverviewView.vue') },
     { path: '/routes', component: () => import('./views/RoutesView.vue') },
     { path: '/upstreams', component: () => import('./views/UpstreamsView.vue') },
+    { path: '/import', component: () => import('./views/ImportView.vue') },
     { path: '/certificates', component: () => import('./views/CertificatesView.vue') },
     { path: '/changes', component: () => import('./views/ChangesView.vue') },
     { path: '/changes/:id', component: () => import('./views/ChangeDetailView.vue'), props: true },

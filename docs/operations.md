@@ -8,9 +8,9 @@ Commands assume the repository root.
 | Component | Listens | Place it on |
 |---|---|---|
 | Controller console/API | `RUSTGATE_LISTEN` (8088) | management network, behind a TLS terminator for anything beyond loopback |
-| Controller agent listener | `RUSTGATE_AGENT_LISTEN` (8443, mTLS) | network reachable by Swarm managers and Falco nodes only |
+| Controller agent listener | `RUSTGATE_AGENT_LISTEN` (8443, mTLS 1.3, X25519MLKEM768 only) | network reachable by Swarm managers and Falco nodes only |
 | Proxy data plane | `RUSTGATE_PROXY_HTTP` / `_HTTPS` | public or edge network |
-| Proxy admin API | `RUSTGATE_PROXY_ADMIN` (9180, bearer token) | private management network only, never published |
+| Proxy admin API | `RUSTGATE_PROXY_ADMIN` (9180, TLS 1.3 X25519MLKEM768 only + bearer token) | private management network only, never published |
 | PostgreSQL | 5432 | data network reachable only by the controller |
 | Agent | outbound only | a Swarm manager host. It needs the manager API endpoint |
 | Collector | outbound only | each node running Falco |
@@ -20,7 +20,9 @@ No component mounts a Docker socket. The agent connects only to the endpoint giv
 
 ## 2. First start
 
-1. Create the secrets with `scripts/gen-secrets.sh`. This writes the master key, the proxy admin token and the database password.
+The quickest way is `./install.sh` in the repository root. It performs steps 1–3 below with Docker Compose: secrets, start, and a first administrator with a random password in `deploy/secrets/admin-password`. Then continue at step 4. Run it again to update; data, secrets and users are kept. `--demo` starts the labelled demo instead. The steps below are the manual path, for binaries or your own orchestration.
+
+1. Create the secrets with `scripts/gen-secrets.sh`. This writes the master key, the proxy admin token, the database password and the proxy admin TLS files (section 4b).
    The master key encrypts certificate private keys, webhook signing secrets and the internal CA key. Store it with your database backups: without it those secrets cannot be decrypted.
 2. Start the services. The controller applies migrations automatically at start-up.
 3. Create the first administrator. Bootstrap is accepted only from loopback, and only while no user exists.
@@ -28,6 +30,8 @@ No component mounts a Docker socket. The agent connects only to the endpoint giv
    - Container: `docker compose -f deploy/compose.yaml exec -T controller rustgate-controller bootstrap-admin --username admin < password-file`
 4. Create named accounts, one per person. Grant roles (viewer, developer, operator, analyst, administrator) globally or scoped to a cluster, gateway or service. There are no shared default passwords.
 5. In **Settings → Gateway networks**, add the approved upstream networks (CIDRs), the trusted proxies (used for X-Forwarded-For) and the management networks.
+   You can do this later. When a pool is saved with an IP target outside the approved networks, **Upstreams** flags it at once. For people allowed to edit networks, it also links to this page with the exact `/32` (or `/128`) filled in. Nothing is saved until you press **Save**. Addresses that can never be an upstream (metadata, link-local, management, unroutable) are flagged without an approve link.
+   Until the first revision is published, **Overview** shows a five-step checklist (networks → pool → route → publish → test request). Each step is ticked from real state, and the proxy shows *waiting for first publish* instead of a failure.
 6. The gateway starts in `development`. When it is ready for production, propose **production activation** from the same page. A second administrator must approve it, and from then on every publish and rollback requires independent approval.
 
 ## 3. Enrolling a Swarm agent and a collector
@@ -57,6 +61,65 @@ Draft → **Create revision** (validated, immutable, redacted diff) → **Propos
 If the snapshot is invalid, the proxy rejects it and keeps serving the previous revision.
 To restore an older configuration, propose a rollback from **Changes → Revisions**. The rollback is published as a new revision number with the old content.
 The proxy keeps serving its active revision when the controller is stopped, and it reloads the revision from its state directory after a restart.
+
+## 4a. Importing an nginx configuration
+
+**Import nginx** in the console (or `POST /api/v1/imports/nginx/analyze` and `/apply`) turns an existing nginx reverse-proxy file into RustGate drafts. It needs `save_route_draft` on the gateway (developer, operator or administrator).
+
+1. Upload the file, or paste it. Up to 1 MiB; `include` lines are listed but not followed, so paste included files into the same text. A sample is in `tests/fixtures/nginx/site.conf`.
+2. **Analyze** returns, without creating anything:
+   - **Map: in → out**: one row per `server_name` × `location`. Each row shows the inbound request (scheme, ports, host, location), the RustGate route it becomes (host, prefix, strip prefix, WebSocket, Force HTTPS, certificate, policy) and the outbound pool (targets, upstream TLS, timeouts, body limit). Each row is **Ready**, **Review** (creates a draft, read the warnings) or **Can't import** (with the reason).
+   - **SSL / TLS**: the nginx certificate and key paths, protocols, and whether an uploaded RustGate certificate covers the host. Certificate files are never read from the nginx host; upload them under **Certificates** and analyze again.
+   - **Other settings**: every directive with what happens to it: *Migrated*, *Behaves differently*, *Handled by RustGate* or *Not migrated*, with the line number and the reason. Secret header values are redacted.
+3. Tick the rows to import and choose **Create drafts**. The controller analyzes the same text again, checks that its digest matches what you reviewed (`import_changed` otherwise) and creates pools, policies and routes in one transaction. Names already used on the gateway get a `-2` suffix. Blocked rows and rows that clash with an existing route are refused.
+4. Publish as usual (§4): create a revision, propose, approve, execute. Before publishing, approve the upstream networks the map warns about (**Settings → Gateway networks**).
+
+Screenshots: `docs/images/nginx-import-map.png` (map), `docs/images/nginx-import-tls.png` (SSL/TLS) and `docs/images/nginx-import-other.png` (other settings), taken from a local stack with `tests/fixtures/nginx/site.conf`.
+
+What maps, in short:
+
+| nginx | RustGate |
+|---|---|
+| `server_name` × `location /p` (`^~` too) | route host + prefix `/p` (`= /p` becomes a prefix, with a warning) |
+| `proxy_pass http://up/` under `location /p/` | pool targets from `upstream up`, **strip prefix** |
+| `proxy_pass https://…`, `proxy_ssl_name` | pool upstream TLS and SNI |
+| `listen 80` server that only `return 301 https://…` | **Force HTTPS** on the matching HTTPS routes (only once a certificate is attached) |
+| `proxy_set_header Upgrade/Connection` | **WebSocket** |
+| `proxy_connect_timeout`, `proxy_read_timeout`, `client_max_body_size` | pool timeouts and body limit (inherited from `http`/`server` as in nginx) |
+| `allow`/`deny`, `limit_req` + `limit_req_zone` | policy allow/deny lists and rate/burst (nginx is first-match, RustGate is deny-wins: overlaps are flagged) |
+| regex locations or `server_name`, wildcards, `$variables` in `proxy_pass`, path rewrites, `return`/`root`/`fastcgi_pass`, `backup` servers | not imported, with the reason shown |
+| `auth_basic`, `auth_request`, `auth_jwt`, `ssl_verify_client on`/`optional` in effect (including inherited from `http`/`server`) | **Can't import**: RustGate can't enforce nginx authentication, and the route would be open. Protect the upstream, remove the directive (or set it `off`) and analyze again |
+
+## 4b. Post-quantum TLS (ML-KEM-768)
+
+Every TLS link uses the hybrid key exchange `X25519MLKEM768` (D-020).
+
+| Link | Policy | Setting |
+|---|---|---|
+| Agent and collector → controller | PQ-only (TLS 1.3) | always |
+| Controller → proxy admin API | PQ-only (TLS 1.3) | `https://` admin URL + `RUSTGATE_PROXY_ADMIN_CA_FILE` |
+| Clients → proxy HTTPS | PQ-preferred, classical fallback | `RUSTGATE_PROXY_TLS_KX=pq-preferred` (default) or `pq-only` |
+| Proxy → upstreams, health checks, pool probe, webhooks | PQ-preferred | always |
+
+**Admin link.** `scripts/gen-secrets.sh` already creates `admin-ca.pem`, `admin-tls.pem` and `admin-tls.key` for Compose. For binaries:
+
+```bash
+scripts/gen-admin-tls.sh /etc/rustgate proxy.internal 10.0.5.10
+```
+
+Give the proxy `--admin-tls-cert`/`--admin-tls-key` (`RUSTGATE_PROXY_ADMIN_TLS_CERT`/`_KEY`). Give the controller `RUSTGATE_PROXY_ADMIN_URL=https://proxy.internal:9180` and `RUSTGATE_PROXY_ADMIN_CA_FILE=/etc/rustgate/admin-ca.pem`. The names must match the certificate. The controller refuses plain `http://` to a non-loopback proxy unless `RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN=true`.
+
+To rotate, delete the three files, rerun the script, then restart the proxy and the controller. The files hold no state, so they need no backup.
+
+**Public HTTPS.** The access log records `tls_group` for each request. Before switching to `pq-only`, check how many clients still fall back:
+
+```bash
+jq -r 'select(.target=="access") | .fields.tls_group' proxy.log | sort | uniq -c
+```
+
+`pq-only` refuses every client that does not offer ML-KEM, including all TLS 1.2 clients.
+
+Certificates stay ECDSA/RSA. Only the key exchange is post-quantum.
 
 ## 5. Migrations
 
@@ -102,7 +165,7 @@ To restore into an isolated environment:
 1. Take a backup (section 6).
 2. Upgrade the proxy first. It accepts snapshots from the current controller.
 3. Upgrade the controller, which applies migrations on start.
-4. Upgrade the agents and collectors.
+4. Upgrade the agents and collectors. Builds from before D-020 offer no ML-KEM and are refused by the agent listener, so upgrade them in the same window.
 5. If anything fails, restore the backup and redeploy the previous images. Migrations have no down scripts.
 
 ## 8. Health, monitoring and troubleshooting
@@ -120,4 +183,6 @@ To restore into an isolated environment:
 | Execute returns 409 `drift` | The resource changed after approval. Create a new change |
 | Propose or execute returns 409 `inventory_stale` or `quorum_blocked` | The agent is not reporting, or manager quorum is at risk. Restore connectivity first |
 | Login returns 429 | Throttling: 5 failures per user or 20 per source in 15 minutes |
+| Controller exits with `plain HTTP to a non-loopback host` | Use `https://` and set `RUSTGATE_PROXY_ADMIN_CA_FILE` (section 4b) |
+| Proxy log `admin TLS handshake refused` or `agent TLS handshake refused` | The peer offers no X25519MLKEM768, or trusts the wrong CA. Upgrade it, or check the CA file and the certificate names |
 | Webhook deliveries `exhausted` | The host must be HTTPS and in `RUSTGATE_WEBHOOK_ALLOWLIST`. Use **Retry** after fixing it |

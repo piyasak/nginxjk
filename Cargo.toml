@@ -9,6 +9,8 @@ members = [
     "crates/contracts",
     "crates/rules",
     "crates/storage",
+    "crates/nginx-import",
+    "crates/pqtls",
 ]
 
 [workspace.package]
@@ -22,6 +24,8 @@ rustgate-domain = { path = "crates/domain" }
 rustgate-contracts = { path = "crates/contracts" }
 rustgate-rules = { path = "crates/rules" }
 rustgate-storage = { path = "crates/storage" }
+rustgate-nginx-import = { path = "crates/nginx-import" }
+rustgate-pqtls = { path = "crates/pqtls" }
 
 anyhow = "1"
 thiserror = "2"
@@ -48,11 +52,13 @@ tower = "0.5"
 tower-http = { version = "0.6", features = ["trace", "fs", "set-header", "limit"] }
 hyper = { version = "1", features = ["full"] }
 hyper-util = { version = "0.1", features = ["full"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "macros", "migrate", "ipnetwork"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "chrono", "json", "macros", "migrate", "ipnetwork"] }
+# No bundled provider: every binary installs the post-quantum default (rustgate-pqtls).
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots-no-provider", "multipart"] }
+# aws-lc-rs provides ML-KEM-768 (X25519MLKEM768); ring does not. See docs/decisions.md D-020.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "logging", "tls12"] }
 rustls-pemfile = "2"
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 rcgen = { version = "0.13", features = ["x509-parser", "pem"] }
 x509-parser = "0.16"
 argon2 = "0.5"

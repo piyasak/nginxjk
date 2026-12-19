@@ -219,7 +219,16 @@ async function proposePublish() {
     <div v-if="revision" class="stack" data-testid="revision">
       <h3>Revision {{ revision.number }} <StatusBadge :state="revision.status === 'valid' ? 'healthy' : 'failed'" :label="revision.status" /></h3>
       <div class="mono small">digest {{ revision.digest }}</div>
-      <div v-for="(iss, i) in revision.issues" :key="i" class="error">{{ iss.code }}: {{ iss.message }}</div>
+      <div v-for="(iss, i) in revision.issues" :key="i" class="error">
+        {{ iss.code }}: {{ iss.message }}
+        <div v-if="iss.code === 'destination_not_allowed'" class="small" data-testid="network-hint">
+          The gateway only connects to approved networks. <router-link to="/upstreams">Upstreams</router-link> lists the refused targets<template
+            v-if="can('manage_allowlists')"
+          >
+            and links to <router-link :to="{ path: '/settings', query: { tab: 'gateway' } }">Settings → Gateway networks</router-link>
+          </template><template v-else>; ask an administrator to approve them</template>. Then create the revision again.
+        </div>
+      </div>
       <DiffList :diff="revision.redacted_diff" />
       <button v-if="revision.status === 'valid' && can('propose_publish')" data-testid="propose-publish" @click="proposePublish">Propose publish</button>
     </div>

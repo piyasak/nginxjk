@@ -24,6 +24,14 @@ pub struct Config {
     /// Default gateway: proxy admin URL.
     #[arg(long, env = "RUSTGATE_PROXY_ADMIN_URL", default_value = "http://127.0.0.1:9180")]
     pub proxy_admin_url: String,
+    /// CA (PEM) that signed the proxy admin certificate. Required for an `https://` admin
+    /// URL; the link then uses TLS 1.3 with X25519MLKEM768 only (D-020).
+    #[arg(long, env = "RUSTGATE_PROXY_ADMIN_CA_FILE")]
+    pub proxy_admin_ca_file: Option<PathBuf>,
+    /// Permit a plain-HTTP admin URL to a non-loopback proxy (not recommended: the admin
+    /// token and private keys would cross the network unencrypted).
+    #[arg(long, env = "RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN", default_value_t = false, action = clap::ArgAction::Set)]
+    pub allow_plaintext_proxy_admin: bool,
     /// Default gateway: file with the proxy admin token.
     #[arg(long, env = "RUSTGATE_PROXY_ADMIN_TOKEN_FILE")]
     pub proxy_admin_token_file: PathBuf,

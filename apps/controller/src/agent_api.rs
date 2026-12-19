@@ -16,8 +16,6 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::service::TowerToHyperService;
 use rustgate_contracts::agent::{CommandEnvelope, CommandResult, EnrollRequest, EnrollResponse, Inventory, SyncResponse};
 use rustgate_contracts::events::{EventBatch, IngestResult};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::server::WebPkiClientVerifier;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -263,21 +261,9 @@ async fn heartbeat(
 /// Build the rustls server config: controller CA verifies client certs when presented.
 pub fn tls_config(state: &AppState) -> anyhow::Result<rustls::ServerConfig> {
     let (cert_pem, key_pem) = state.pki.issue_server_cert(&state.cfg.agent_server_names)?;
-    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut cert_pem.as_bytes()).collect::<Result<_, _>>()?;
-    let key: PrivateKeyDer<'static> = rustls_pemfile::private_key(&mut key_pem.as_bytes())?.ok_or_else(|| anyhow::anyhow!("no key"))?;
-    let mut roots = rustls::RootCertStore::empty();
-    for c in rustls_pemfile::certs(&mut state.pki.ca_pem.as_bytes()) {
-        roots.add(c?)?;
-    }
-    // rustls 0.23.48+ marks the ring provider deprecated because it lacks post-quantum
-    // key exchange. ring avoids the aws-lc C/cmake toolchain; see docs/decisions.md D-008.
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider.clone()).allow_unauthenticated().build()?;
-    let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .with_client_cert_verifier(verifier)
-        .with_single_cert(certs, key)?;
+    // Both ends are RustGate, so the channel is post-quantum only: X25519MLKEM768 over
+    // TLS 1.3, and a peer without ML-KEM-768 is refused (docs/decisions.md D-020).
+    let mut cfg = rustgate_pqtls::mtls_server_config(rustgate_pqtls::KxPolicy::PqOnly, &cert_pem, &key_pem, &state.pki.ca_pem, false)?;
     cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(cfg)
 }
@@ -299,11 +285,14 @@ pub async fn serve(state: AppState, listener: TcpListener) -> anyhow::Result<()>
             let tls = match tokio::time::timeout(std::time::Duration::from_secs(10), acceptor.accept(tcp)).await {
                 Ok(Ok(t)) => t,
                 Ok(Err(e)) => {
-                    tracing::debug!(%addr, error = %e, "agent TLS handshake failed");
+                    // Includes peers that offer no ML-KEM-768 group.
+                    tracing::info!(%addr, error = %e, "agent TLS handshake refused");
                     return;
                 }
                 Err(_) => return,
             };
+            let group = rustgate_pqtls::group_name(tls.get_ref().1.negotiated_key_exchange_group().map(|g| g.name()));
+            tracing::debug!(%addr, kx_group = %group, "agent TLS session");
             let fp = tls.get_ref().1.peer_certificates().and_then(|c| c.first()).map(|c| fingerprint_der(c.as_ref()));
             let svc = app.layer(Extension(PeerCert(fp)));
             let svc = TowerToHyperService::new(svc.map_request(|r: hyper::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)));

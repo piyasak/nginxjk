@@ -109,5 +109,5 @@ Locked builds use `Cargo.lock`, `package-lock.json` and `--locked`. Skipped item
    - No formal accessibility audit.
 5. **WEB-01 is tested at the rule level only.** No live-traffic test drives a route to a 5% 5xx share.
 6. **No live Falco daemon or live Docker events.** The collector was tested with Falco JSON fixtures.
-7. **Single controller.** No HA. The proxy admin channel uses a bearer token on an isolated network, not mTLS (D-002).
+7. **Single controller.** No HA. The proxy admin channel is PQ-only TLS with a bearer token, not mTLS (D-002, D-020).
 8. **Moderate npm audit findings in development-only dependencies.** They do not affect the shipped bundle.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, qs, type S } from '../api/client'
 import { can } from '../session'
 import { dt } from '../format'
@@ -8,6 +8,7 @@ import ErrorBanner from '../components/ErrorBanner.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const router = useRouter()
+const route = useRoute()
 const ROLES = ['viewer', 'developer', 'operator', 'analyst', 'administrator']
 type Tab = 'users' | 'gateway' | 'webhooks' | 'audit'
 const tabs: { id: Tab; label: string; perm: string }[] = [
@@ -17,7 +18,8 @@ const tabs: { id: Tab; label: string; perm: string }[] = [
   { id: 'audit', label: 'Audit log', perm: 'view_audit' },
 ]
 const visibleTabs = tabs.filter((t) => can(t.perm))
-const tab = ref<Tab>(visibleTabs[0]?.id ?? 'users')
+const asked = visibleTabs.find((t) => t.id === route.query.tab)
+const tab = ref<Tab>(asked?.id ?? visibleTabs[0]?.id ?? 'users')
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
@@ -39,6 +41,10 @@ const auditCursor = ref<string | null>(null)
 const auditFilter = reactive({ result: '', resource_id: '' })
 
 const lines = (s: string) => s.split(/[\s,]+/).filter(Boolean)
+// Upstreams links here with ?approve=<cidr>,… for targets the gateway refuses. The query is
+// untrusted: keep only plain CIDRs, add them to the form, and save nothing until the user does.
+const CIDR = /^(?:\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}|[0-9a-fA-F:]+\/\d{1,3})$/
+let prefill = typeof route.query.approve === 'string' ? route.query.approve.split(',').filter((c) => CIDR.test(c)).slice(0, 16) : []
 
 async function load() {
   error.value = null
@@ -55,6 +61,12 @@ async function load() {
         nets.approved_networks = r.data.approved_networks.join('\n')
         nets.trusted_proxies = r.data.trusted_proxies.join('\n')
         nets.management_networks = r.data.management_networks.join('\n')
+        const missing = prefill.filter((c) => !r.data.approved_networks.includes(c))
+        prefill = []
+        if (missing.length) {
+          nets.approved_networks = [...r.data.approved_networks, ...missing].join('\n')
+          notice.value = `Added ${missing.join(', ')} to approved upstream networks. Review, then Save to apply.`
+        }
       }
     } else if (tab.value === 'webhooks') {
       const [w, d] = await Promise.all([api.get<S['Webhook'][]>('/api/v1/webhooks'), api.get<S['Delivery'][]>('/api/v1/deliveries')])

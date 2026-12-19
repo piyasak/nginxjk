@@ -233,3 +233,40 @@ async fn sw01_stale_after_90s_retains_inventory_and_blocks_writes_sw02_service_p
     agent.push_inventory().await.unwrap();
     assert_eq!(admin.get(&format!("/api/v1/clusters/{cluster}")).await.ok(200).body["freshness"], "fresh");
 }
+
+/// PQ-01: the agent listener speaks only X25519MLKEM768. A peer that offers classical
+/// groups only is refused at the handshake, before any HTTP is exchanged.
+#[tokio::test]
+async fn pq01_agent_listener_requires_ml_kem_768() {
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let Some(env) = start("pilot").await else { return };
+    let ca = env.state.pki.ca_pem.clone();
+    let connect = |cfg: rustls::ClientConfig| {
+        let addr = env.agent_addr;
+        async move {
+            let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+            let mut tls = tokio_rustls::TlsConnector::from(Arc::new(cfg)).connect(name, tcp).await?;
+            let group = rustgate_pqtls::group_name(tls.get_ref().1.negotiated_key_exchange_group().map(|g| g.name()));
+            tls.write_all(b"GET /agent/v1/nope HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n").await?;
+            let mut out = String::new();
+            tls.read_to_string(&mut out).await.ok();
+            Ok::<_, std::io::Error>((group, out))
+        }
+    };
+    let (group, reply) = connect(rustgate_pqtls::client_config(rustgate_pqtls::KxPolicy::PqOnly, &ca, None).unwrap()).await.unwrap();
+    assert_eq!(group, "X25519MLKEM768");
+    assert!(reply.starts_with("HTTP/1.1 "), "{reply}");
+
+    let classical = Arc::new(rustls::crypto::CryptoProvider {
+        kx_groups: vec![rustls::crypto::aws_lc_rs::kx_group::X25519, rustls::crypto::aws_lc_rs::kx_group::SECP256R1],
+        ..rustls::crypto::aws_lc_rs::default_provider()
+    });
+    let old = rustls::ClientConfig::builder_with_provider(classical)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(rustgate_pqtls::roots_from_pem(&ca).unwrap())
+        .with_no_client_auth();
+    assert!(connect(old).await.is_err(), "a classical-only client must be refused");
+}

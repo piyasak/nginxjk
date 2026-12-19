@@ -68,16 +68,9 @@ async fn webhook_receiver(cert: &(String, String), fail_first: usize) -> (u16, A
             }
         }),
     );
-    let certs: Vec<_> = rustls_pemfile::certs(&mut cert.0.as_bytes()).collect::<Result<_, _>>().unwrap();
-    let key = rustls_pemfile::private_key(&mut cert.1.as_bytes()).unwrap().unwrap();
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let cfg = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(certs, key)
-        .unwrap();
+    // The receiver accepts only X25519MLKEM768, so a delivered webhook proves the
+    // controller's outbound client offers the hybrid group (PQ-04, D-020).
+    let cfg = rustgate_pqtls::server_config(rustgate_pqtls::KxPolicy::PqOnly, &cert.0, &cert.1).unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
@@ -348,8 +341,10 @@ async fn cfg01_out_of_band_proxy_change_detected() {
     .unwrap();
     snap.revision = 99;
     snap.routes.clear();
-    let r = http()
-        .put(format!("http://{}/v1/snapshot", env.proxy.admin))
+    let r = env
+        .proxy
+        .admin_client()
+        .put(format!("{}/v1/snapshot", env.proxy.admin_url()))
         .bearer_auth(PROXY_TOKEN)
         .json(&rustgate_contracts::snapshot::SnapshotEnvelope { digest: snap.digest(), snapshot: snap })
         .send()

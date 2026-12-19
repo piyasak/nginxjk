@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { session, logout, can } from './session'
 
 const router = useRouter()
+const route = useRoute()
+// Narrow screens (H3): the sidebar becomes a menu behind a button; close it after navigating.
+const menuOpen = ref(false)
+watch(() => route.fullPath, () => (menuOpen.value = false))
 const nav = computed(() =>
   [
     { to: '/', label: 'Overview', show: true },
     { to: '/routes', label: 'Routes', show: can('view_routes') },
     { to: '/upstreams', label: 'Upstreams', show: can('view_routes') },
     { to: '/certificates', label: 'Certificates', show: can('view_routes') },
+    { to: '/import', label: 'Import nginx', show: can('save_route_draft') },
     { to: '/changes', label: 'Changes', show: can('view_routes') || can('view_inventory') },
     { to: '/swarm', label: 'Swarm', show: can('view_inventory') },
     { to: '/security', label: 'Security', show: can('read_events') },
@@ -29,7 +34,13 @@ async function signOut() {
     DEMO PROFILE — simulated inputs are enabled and labelled. Not for production use.
   </div>
   <div v-if="session.me" class="layout">
-    <nav class="sidebar" aria-label="Main">
+    <div class="topbar">
+      <span class="brand">RustGate</span>
+      <button class="menu-button" type="button" aria-controls="main-nav" :aria-expanded="menuOpen" data-testid="menu-button" @click="menuOpen = !menuOpen">
+        {{ menuOpen ? 'Close' : 'Menu' }}
+      </button>
+    </div>
+    <nav id="main-nav" class="sidebar" :class="{ open: menuOpen }" aria-label="Main">
       <div class="brand">RustGate</div>
       <router-link v-for="n in nav" :key="n.to" :to="n.to" class="nav-link">{{ n.label }}</router-link>
       <div class="user">

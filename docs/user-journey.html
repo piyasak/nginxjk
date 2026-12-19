@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustGate first-time use</title>
+<meta name="claude:search" content="A user journey and UI map for the first time a team uses the RustGate gateway console. It shows the path from install to the first published route as a transit-style line of stops, then each stop's screen, actions, guardrails and finish line, a map of how the console screens link together, and which roles see which screens. Also known as an onboarding flow, sitemap or first-run experience map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1714);--ink:light-dark(#14211d,#e8efe9);--muted:light-dark(#4d5e58,#a3b3ad);--line:light-dark(#d8e2de,#26352f);--card:light-dark(#f4f8f5,#13201c);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--coralink:light-dark(#b8351f,#ff8f7d);--greenink:light-dark(#00594c,#9fd9bf)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:10px}h3{font-size:19px;line-height:1.2}
+p{margin:0 0 12px;max-width:68ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}
+html{scroll-padding-top:72px}
+header{background:var(--green);color:#fff;padding:34px 0 30px}
+header p{color:var(--lime);font-size:17px;margin-top:12px}
+.hero svg{display:block;width:100%;min-width:760px;height:auto;margin-top:18px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;border-top:1px solid rgba(230,245,200,.35);margin-top:14px}
+.figs div{padding:14px 16px 0 0}
+.figs b{display:block;font:700 36px/1 "Inter Tight",sans-serif;color:#fff}
+.figs span{color:var(--lime);font-size:14px}
+nav.jump{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.jump .wrap{display:flex;gap:4px;white-space:nowrap}
+nav.jump a{flex:none;padding:12px 12px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+nav.jump a:hover,nav.jump a:focus-visible{color:var(--greenink);text-decoration:underline}
+@media(max-width:900px){nav.jump{position:static}}
+section{padding:42px 0 10px}
+.lead{color:var(--muted)}
+ol.stops{list-style:none;margin:20px 0 0;padding:0;position:relative}
+ol.stops::before{content:"";position:absolute;left:13px;top:8px;bottom:8px;width:6px;background:var(--green);border-radius:3px}
+.stop{position:relative;padding:0 0 22px 52px}
+.stop::before{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--bg);border:5px solid var(--green)}
+.stop.hot::before{background:var(--coral);border-color:var(--coral)}
+.stop.opt::before{border-style:dashed}
+.stop .card{background:var(--card);border-radius:10px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 26px}
+@media(max-width:720px){.stop .card{grid-template-columns:minmax(0,1fr)}}
+.meta{color:var(--muted);font-size:14px;margin:4px 0 8px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
+.acts span{font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:3px 8px}
+dl{margin:0;font-size:15px}dt{font-weight:600;font-size:14px;color:var(--muted)}dd{margin:0 0 8px}
+.guard.hot{color:var(--coralink);font-weight:500}
+.bar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--greenink)}
+.bar i.low{background:var(--coral)}
+.map svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+figure{margin:18px 0 0}figcaption{color:var(--muted);font-size:14px;margin-top:8px;max-width:80ch}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--muted);font-weight:600}
+td.y{color:var(--greenink);font-weight:700;text-align:center}th.c{text-align:center}
+.fr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:14px}
+.fr div{background:var(--card);border-radius:10px;padding:14px 16px;border-top:4px solid var(--green)}
+.fr div.gap{border-top-color:var(--coral)}
+.fr h3{margin-bottom:6px}.fr p{font-size:15px;margin:0 0 6px}.fr .g{color:var(--coralink);font-weight:500}
+footer{margin-top:40px;background:var(--green);color:var(--lime);padding:22px 0;font-size:14px}
+footer code{color:#fff}
+a{color:var(--greenink)}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="hero">
+ <div class="wrap">
+  <h1>From empty install to first live route in nine stops</h1>
+  <p>How a new team first uses the RustGate console: who does what, on which screen, and the guardrails they run into along the way. Every screen and rule below exists in the console today.</p>
+  <div class="scroll">
+  <svg viewBox="0 70 1000 195" role="img" aria-label="Journey line: Install, Bootstrap, Overview, Team, Networks, Pool, Route, Publish, Verify, then Go live. An optional branch from Team leads to Swarm, Security and Audit log. Networks and Go live are the friction points.">
+   <g fill="none" stroke-linecap="round">
+    <path d="M50 120 H950" stroke="#e6f5c8" stroke-width="9"/>
+    <path d="M400 120 C400 185 420 215 470 215 H880" stroke="#e6f5c8" stroke-width="6" stroke-dasharray="2 12"/>
+   </g>
+   <g id="stations"></g>
+   <text x="470" y="200" fill="#e6f5c8" font-size="12" opacity=".85">optional, any time after Team</text>
+  </svg>
+  </div>
+  <div class="figs">
+   <div><b>9 stops</b><span>install to the first route serving traffic</span></div>
+   <div><b>2 admins</b><span>needed to move a gateway to production</span></div>
+   <div><b>15 min</b><span>for an independent approval to be used</span></div>
+   <div><b>5 roles</b><span>each sees only the screens it can use</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="jump" aria-label="Sections"><div class="wrap scroll">
+ <a href="#journey">Journey</a><a href="#ui-map">UI map</a><a href="#roles">Who sees what</a><a href="#friction">Friction points</a>
+</div></nav>
+
+<main class="wrap">
+ <section id="journey">
+  <h2>The journey, stop by stop</h2>
+  <p class="lead">Coral stops are where first-time users most often get stuck, and dashed stops are optional. The bar shows estimated friction: a longer bar means a smoother step. These are judgements, not measurements.</p>
+  <ol class="stops" id="stops"></ol>
+ </section>
+
+ <section id="ui-map" class="map">
+  <h2>UI map: screens and how they link</h2>
+  <p class="lead">Every change, whether a publish, a scale or a production activation, ends up on the same Change detail screen. Alerts end on Incident detail.</p>
+  <figure>
+  <div class="scroll">
+  <svg viewBox="0 0 990 540" role="img" aria-label="Login leads to the console shell with nine sidebar items. Routes, Changes, Swarm and Settings each lead to Change detail. Security and Incidents lead to Incident detail. Swarm can create a draft route on Routes.">
+   <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+   <marker id="arc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#00897a"/></marker></defs>
+   <rect x="10" y="40" width="152" height="100" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+   <text x="22" y="64" font-size="14" font-weight="700" fill="currentColor">Login</text>
+   <text x="22" y="84" font-size="12" fill="currentColor">Sign in</text>
+   <text x="22" y="102" font-size="12" fill="currentColor">or Create administrator</text>
+   <text x="22" y="120" font-size="11" fill="currentColor" opacity=".7">first run, controller host</text>
+   <line x1="162" y1="80" x2="198" y2="80" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <rect x="186" y="34" width="290" height="486" rx="12" fill="none" stroke="currentColor" stroke-dasharray="4 5" opacity=".55"/>
+   <text x="190" y="24" font-size="12" fill="currentColor" opacity=".8">Sidebar: items hidden without permission</text>
+   <g id="navboxes"></g>
+   <path d="M200 330 C150 330 150 130 200 130" fill="none" stroke="#00897a" stroke-width="1.8" marker-end="url(#arc)"/>
+   <text x="148" y="236" font-size="12" fill="currentColor" text-anchor="middle" transform="rotate(-90 148 236)">Create draft route</text>
+   <rect x="640" y="110" width="300" height="200" rx="10" fill="#00463c"/>
+   <text x="658" y="140" font-size="15" font-weight="700" fill="#fff">Change detail</text>
+   <text x="658" y="160" font-size="12" fill="#e6f5c8">/changes/:id</text>
+   <text x="658" y="190" font-size="12" fill="#fff">Redacted diff of the revision</text>
+   <text x="658" y="212" font-size="12" fill="#fff">Approve digest: independent person,</text>
+   <text x="658" y="228" font-size="12" fill="#fff">valid 15 minutes (production)</text>
+   <text x="658" y="252" font-size="12" fill="#fff">Execute, idempotent</text>
+   <text x="658" y="274" font-size="12" fill="#fff">Job: queued to succeeded or failed</text>
+   <rect x="640" y="380" width="300" height="80" rx="10" fill="none" stroke="currentColor" stroke-width="1.5"/>
+   <text x="658" y="406" font-size="15" font-weight="700" fill="currentColor">Incident detail</text>
+   <text x="658" y="426" font-size="12" fill="currentColor" opacity=".75">/incidents/:id</text>
+   <text x="658" y="446" font-size="12" fill="currentColor">Move to … · notes (redacted) · history</text>
+   <g id="links" fill="none" stroke="currentColor" stroke-width="1.5"></g>
+   <path d="M460 480 H966 V250 H942" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="700" y="497" font-size="12" fill="currentColor">Propose production activation</text>
+  </svg>
+  </div>
+  <figcaption>Arrows are the buttons that move you between screens. Bold arrows go to Change detail, the single place where changes are approved and executed. The green curve is SW-02: a Swarm service becomes a draft route.</figcaption>
+  </figure>
+ </section>
+
+ <section id="roles">
+  <h2>Who sees what</h2>
+  <p class="lead">The sidebar hides what a role can't use, and the server refuses (and audits) the call anyway if someone tries the API directly.</p>
+  <div class="scroll"><table id="roletable"></table></div>
+  <p class="lead" style="margin-top:12px">Inside a screen, buttons follow permissions too. Developers draft, simulate and probe but don't see Propose publish. Operators approve and execute ordinary changes but not production activation. Analysts work incidents but can't scale services.</p>
+ </section>
+
+ <section id="friction">
+  <h2>Friction points and what's missing</h2>
+  <p class="lead">What the console does today at each risky moment. Coral cards are gaps worth closing next.</p>
+  <div class="fr" id="fr"></div>
+ </section>
+</main>
+
+<footer><div class="wrap">Source: <code>docs/user-journey.md</code> in the RustGate repository, checked against <code>frontend/src/views</code>, <code>crates/domain/src/roles.rs</code> and the Playwright workflows in <code>frontend/e2e</code>.</div></footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const main=[['Install','terminal'],['Bootstrap','Login'],['Overview','Overview'],['Team','Settings'],['Networks','Settings',1],['Pool','Upstreams'],['Route','Routes'],['Publish','Change detail'],['Verify','Overview'],['Go live','2nd admin',1]];
+const branch=[['Swarm',550],['Security',700],['Audit log',850]];
+let g='';
+main.forEach(([n,s,hot],i)=>{const x=50+i*100;g+=`<circle cx="${x}" cy="120" r="11" fill="${hot?'#ff6f59':'#fff'}" stroke="${hot?'#ff6f59':'#00463c'}" stroke-width="4"/><text x="${x}" y="94" text-anchor="middle" font-size="14" font-weight="600" fill="#fff">${esc(n)}</text><text x="${x}" y="154" text-anchor="middle" font-size="11.5" fill="#e6f5c8">${esc(s)}</text>`});
+branch.forEach(([n,x])=>{g+=`<circle cx="${x}" cy="215" r="8" fill="#00463c" stroke="#e6f5c8" stroke-width="4"/><text x="${x}" y="248" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${esc(n)}</text>`});
+document.getElementById('stations').innerHTML=g;
+
+const stops=[
+ {n:'Install',s:'Terminal',w:'Platform admin',a:['make demo','make dev','make compose-up'],gd:'The demo profile runs on labelled fixtures behind a banner on every screen. Nothing connects to your Docker daemon automatically.',d:'The console answers on 127.0.0.1:8088.',f:3},
+ {n:'Bootstrap the first administrator',s:'Login',w:'Platform admin',a:['Create administrator'],gd:'The form appears only while no admin exists, works only from the controller host, and needs a password of 12+ characters. In containers, use rustgate-controller bootstrap-admin.',d:'Signed in automatically and taken to Overview.',f:4},
+ {n:'Read the empty Overview',s:'Overview',w:'Platform admin',a:['Gateway card','Open alerts','Pending changes'],gd:'The gateway starts in development at rev 0. The page shows "No routes yet." and "No clusters enrolled."',d:'The admin knows the next step is the team.',f:3},
+ {n:'Create the team',s:'Settings → Users & roles',w:'Platform admin',a:['Create user','Add grant','revoke','Disable'],gd:'Grants are role plus scope (global, cluster, gateway, service). Create the second administrator now, because production needs them.',d:'Teammates can sign in with the right sidebar.',f:4},
+ {n:'Approve upstream networks',s:'Settings → Gateway networks',w:'Platform admin',a:['Save'],gd:'Without it, a private or loopback pool target makes the revision invalid later: "destination … is private and not in an approved network".',d:'CIDRs saved, guarded by a version check.',f:2,hot:1},
+ {n:'Create a pool',s:'Upstreams',w:'Admin or developer',a:['Save pool draft','Probe'],gd:'Static targets, or a Swarm service once a cluster exists. Each probe result says how it was verified.',d:'Targets reachable from the gateway.',f:4},
+ {n:'Draft a route and simulate',s:'Routes',w:'Developer',a:['Create draft','Simulate','Duplicate'],gd:'Simulation shows which route and pool would answer, with no traffic sent. Options: policy, certificate, strip prefix, WebSocket, force HTTPS.',d:'Simulation picks the expected pool.',f:5},
+ {n:'Publish',s:'Routes → Change detail',w:'Operator',a:['Create revision from drafts','Propose publish','Execute'],gd:'Only a valid revision can be proposed. In development no second approver is needed. Execute is idempotent.',d:'Job succeeded and the gateway is at rev 1.',f:4},
+ {n:'Verify live traffic',s:'Overview',w:'Admin, operator',a:['Routes table','Health badge'],gd:'Requests, 5xx and p95 for the last 15 minutes come from the real proxy, not fixtures.',d:'Route healthy and requests counted.',f:5},
+ {n:'Go live: production activation',s:'Settings → Gateway → Change detail',w:'Admin + second admin',a:['Propose production activation','Approve digest','Execute'],gd:'Needs manage_system, so an operator sees no approve button. The proposer can\'t self-approve, and the approval lapses after 15 minutes.',d:'Gateway badge reads production, and every publish now needs independent approval.',f:3,hot:1},
+ {n:'Enroll a Swarm cluster',s:'Swarm',w:'Platform admin',a:['Register','Create single-use token','Approve manager','Propose scale','Create draft route'],gd:'The token and CA are shown once and the agent connects over mTLS. Inventory older than 90 s is stale, and writes stay blocked until it\'s fresh. Simulated clusters carry a badge.',d:'Inventory fresh and services listed.',f:3,opt:1},
+ {n:'Handle the first alert',s:'Security → Incident detail',w:'Security analyst',a:['Acknowledge','Open incident','Move to …','Add note'],gd:'Resolving, or closing from triage, needs a reason. Notes are redacted and history is append-only. Webhooks must be HTTPS and allowlisted.',d:'Alert acknowledged and incident closed with a reason.',f:4,opt:1},
+ {n:'Check the audit log',s:'Settings → Audit log',w:'Admin or analyst',a:['Filter','Load more'],gd:'Denied attempts are recorded alongside allowed ones.',d:'Who did what is visible and filterable.',f:5,opt:1}
+];
+document.getElementById('stops').innerHTML=stops.map(s=>`<li class="stop${s.hot?' hot':''}${s.opt?' opt':''}"><div class="card"><div><h3>${esc(s.n)}</h3><div class="meta">${esc(s.s)} · ${esc(s.w)}${s.opt?' · optional':''}</div><div class="acts">${s.a.map(x=>`<span>${esc(x)}</span>`).join('')}</div><div class="bar" style="margin-top:12px"><i class="${s.f<3?'low':''}" style="width:${s.f*20}%;max-width:140px;min-width:20px"></i>friction ${s.f}/5</div></div><dl><dt>Guardrail</dt><dd class="guard${s.hot?' hot':''}">${esc(s.gd)}</dd><dt>Done when</dt><dd>${esc(s.d)}</dd></dl></div></li>`).join('');
+
+const nav=[['Overview','everyone · tiles, routes, clusters, topology'],['Routes','view_routes · draft, simulate, publish'],['Upstreams','view_routes · pools, probe'],['Certificates','view_routes · upload, rotate, days left'],['Changes','routes or inventory · revisions, rollback'],['Swarm','view_inventory · services, nodes, agents'],['Security','read_events · alerts, events, rules, sources'],['Incidents','view_incidents · list, open incident'],['Settings','admin or analyst · users, networks, audit']];
+document.getElementById('navboxes').innerHTML=nav.map(([n,s],i)=>{const y=60+i*50;return `<rect x="200" y="${y}" width="260" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="1.3"/><text x="212" y="${y+17}" font-size="13" font-weight="700" fill="currentColor">${esc(n)}</text><text x="212" y="${y+32}" font-size="11" fill="currentColor" opacity=".75">${esc(s)}</text>`}).join('');
+
+const links=[[130,170,'Propose publish',1,484,123,'start'],[280,240,'open, rollback',1,630,228,'end'],[330,290,'scale, image, drain',1,630,338,'end'],[380,405,'Open incident',0,484,373,'start'],[430,430,'open',0,484,423,'start']];
+document.getElementById('links').innerHTML=links.map(([y1,y2,l,b,lx,ly,an])=>`<path d="M460 ${y1} C550 ${y1} 550 ${y2} 638 ${y2}" stroke-width="${b?2.4:1.5}" marker-end="url(#ar)"/><text x="${lx}" y="${ly}" text-anchor="${an}" font-size="12" fill="currentColor" stroke="none">${esc(l)}</text>`).join('');
+
+const roles=['Viewer','Developer','Operator','Analyst','Administrator'];
+const rows=[['Overview','signed in',[1,1,1,1,1]],['Routes, Upstreams, Certificates','view_routes',[0,1,1,0,1]],['Changes','view_routes or view_inventory',[1,1,1,1,1]],['Swarm','view_inventory',[1,1,1,1,1]],['Swarm → Agents & enrollment','enroll_agents',[0,0,0,0,1]],['Security','read_events',[0,0,0,1,1]],['Incidents','view_incidents',[0,0,1,1,1]],['Settings','manage_accounts, manage_system or view_audit',[0,0,0,'Audit log',1]]];
+document.getElementById('roletable').innerHTML=`<thead><tr><th>Screen</th><th>Shown with</th>${roles.map(r=>`<th class="c">${r}</th>`).join('')}</tr></thead><tbody>${rows.map(([n,p,v])=>`<tr><td>${esc(n)}</td><td><code>${esc(p)}</code></td>${v.map(x=>`<td class="y">${x===1?'✓':x?esc(x):''}</td>`).join('')}</tr>`).join('')}</tbody>`;
+
+const fr=[['First run on a remote host','Bootstrap is refused from a remote browser.','An error is shown, and the bootstrap-admin CLI covers containers.','No in-page hint naming the CLI.'],['Skipping network approval','The revision is invalid for what looks like an unrelated reason.','Validation names the destination and says a network must be approved.','No first-run checklist nudging toward Gateway networks.'],['Approval window','An approval lapses after 15 minutes.','Status shows expired; propose again.','No countdown on Change detail.'],['Demo vs real data','Fixtures mistaken for live data.','Demo banner on every screen and SIMULATED badges on fixture data.',''],['Stale Swarm inventory','Acting on old state.','Freshness badge, and writes rejected with inventory_stale.',''],['One-time secrets','Enrollment token or webhook secret lost.','Shown once with a clear notice.','No copy button.']];
+document.getElementById('fr').innerHTML=fr.map(([m,r,t,g])=>`<div class="${g?'gap':''}"><h3>${esc(m)}</h3><p>${esc(r)}</p><p><b>Today:</b> ${esc(t)}</p>${g?`<p class="g">Gap: ${esc(g)}</p>`:''}</div>`).join('');
+}
+</script>
+</body>
+</html>

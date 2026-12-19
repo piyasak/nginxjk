@@ -26,6 +26,42 @@ impl std::fmt::Display for GatewayError {
     }
 }
 
+/// How the controller may reach a proxy admin URL.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AdminLink {
+    /// `https://` with a configured admin CA: PQ-only TLS.
+    PqTls,
+    /// `http://` to a loopback address (single-host development).
+    PlainLoopback,
+    /// `http://` to another host, explicitly allowed by the operator.
+    PlainAllowed,
+}
+
+/// Check the admin URL against the TLS configuration before anything is sent.
+pub fn admin_link(url: &str, has_ca: bool, allow_plaintext: bool) -> anyhow::Result<AdminLink> {
+    let u = reqwest::Url::parse(url).map_err(|e| anyhow::anyhow!("proxy admin URL {url:?}: {e}"))?;
+    match u.scheme() {
+        "https" if has_ca => Ok(AdminLink::PqTls),
+        "https" => anyhow::bail!("proxy admin URL is https:// but RUSTGATE_PROXY_ADMIN_CA_FILE is not set"),
+        "http" => {
+            let host = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']');
+            let loopback =
+                host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false);
+            if loopback {
+                Ok(AdminLink::PlainLoopback)
+            } else if allow_plaintext {
+                Ok(AdminLink::PlainAllowed)
+            } else {
+                anyhow::bail!(
+                    "proxy admin URL {url} is plain HTTP to a non-loopback host; use https:// with RUSTGATE_PROXY_ADMIN_CA_FILE \
+                     (or set RUSTGATE_ALLOW_PLAINTEXT_PROXY_ADMIN=true to accept the risk)"
+                )
+            }
+        }
+        other => anyhow::bail!("proxy admin URL scheme {other:?} is not supported"),
+    }
+}
+
 #[async_trait]
 pub trait GatewayClient: Send + Sync {
     async fn put_certificate(&self, base_url: &str, m: &CertificateMaterial) -> Result<(), GatewayError>;
@@ -39,16 +75,14 @@ pub struct HttpGatewayClient {
 }
 
 impl HttpGatewayClient {
-    pub fn new(token: String) -> Self {
-        Self {
-            client: reqwest::Client::builder()
-                .no_proxy()
-                .timeout(Duration::from_secs(10))
-                .connect_timeout(Duration::from_secs(3))
-                .build()
-                .expect("http client"),
-            token,
+    /// `admin_ca_pem`: CA of the proxy admin certificate. With it, `https://` admin URLs
+    /// are trusted only for that CA and use TLS 1.3 with X25519MLKEM768 only (D-020).
+    pub fn new(token: String, admin_ca_pem: Option<&str>) -> anyhow::Result<Self> {
+        let mut b = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(10)).connect_timeout(Duration::from_secs(3));
+        if let Some(ca) = admin_ca_pem {
+            b = b.use_preconfigured_tls(rustgate_pqtls::client_config(rustgate_pqtls::KxPolicy::PqOnly, ca, None)?);
         }
+        Ok(Self { client: b.build()?, token })
     }
 
     fn classify(e: reqwest::Error) -> GatewayError {
@@ -98,5 +132,23 @@ impl GatewayClient for HttpGatewayClient {
         } else {
             Err(Self::decode_err(r).await)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pq03_admin_link_requires_tls_off_loopback() {
+        assert_eq!(admin_link("https://proxy:9180", true, false).unwrap(), AdminLink::PqTls);
+        assert!(admin_link("https://proxy:9180", false, false).unwrap_err().to_string().contains("RUSTGATE_PROXY_ADMIN_CA_FILE"));
+        for u in ["http://127.0.0.1:9180", "http://localhost:9180", "http://[::1]:9180"] {
+            assert_eq!(admin_link(u, false, false).unwrap(), AdminLink::PlainLoopback, "{u}");
+        }
+        assert!(admin_link("http://proxy:9180", false, false).unwrap_err().to_string().contains("plain HTTP"));
+        assert!(admin_link("http://10.0.0.5:9180", true, false).is_err(), "a CA does not make plain HTTP safe");
+        assert_eq!(admin_link("http://proxy:9180", false, true).unwrap(), AdminLink::PlainAllowed);
+        assert!(admin_link("ftp://proxy", true, true).is_err());
     }
 }

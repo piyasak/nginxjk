@@ -28,6 +28,7 @@ pub fn free_port() -> u16 {
 }
 
 pub fn http() -> reqwest::Client {
+    rustgate_pqtls::install_default();
     reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build().unwrap()
 }
 
@@ -80,6 +81,8 @@ pub struct Proxy {
     pub http: SocketAddr,
     pub https: SocketAddr,
     pub admin: SocketAddr,
+    /// CA that signed the admin listener certificate (TLS 1.3, X25519MLKEM768 only).
+    pub admin_ca: PathBuf,
 }
 
 impl Drop for Proxy {
@@ -95,9 +98,30 @@ fn proxy_binary() -> PathBuf {
     p
 }
 
+/// Admin listener PKI like `scripts/gen-admin-tls.sh`: a throwaway CA signs a
+/// certificate for 127.0.0.1/localhost; the CA key is not kept.
+fn admin_tls(dir: &std::path::Path) -> (PathBuf, PathBuf, PathBuf) {
+    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+    ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Constrained(0));
+    ca.distinguished_name.push(rcgen::DnType::CommonName, "RustGate proxy admin test CA");
+    let ca_cert = ca.self_signed(&ca_key).unwrap();
+    let key = rcgen::KeyPair::generate().unwrap();
+    let leaf = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string(), "localhost".to_string()])
+        .unwrap()
+        .signed_by(&key, &ca_cert, &ca_key)
+        .unwrap();
+    let (ca_p, cert_p, key_p) = (dir.join("admin-ca.pem"), dir.join("admin-tls.pem"), dir.join("admin-tls.key"));
+    std::fs::write(&ca_p, ca_cert.pem()).unwrap();
+    std::fs::write(&cert_p, leaf.pem()).unwrap();
+    std::fs::write(&key_p, key.serialize_pem()).unwrap();
+    (ca_p, cert_p, key_p)
+}
+
 pub async fn start_proxy(dir: &std::path::Path) -> Proxy {
     let token = dir.join("proxy-token");
     std::fs::write(&token, PROXY_TOKEN).unwrap();
+    let (admin_ca, admin_cert, admin_key) = admin_tls(dir);
     let http_addr: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
     let https: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
     let admin: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
@@ -113,6 +137,10 @@ pub async fn start_proxy(dir: &std::path::Path) -> Proxy {
             dir.join("proxy-state").to_str().unwrap(),
             "--admin-token-file",
             token.to_str().unwrap(),
+            "--admin-tls-cert",
+            admin_cert.to_str().unwrap(),
+            "--admin-tls-key",
+            admin_key.to_str().unwrap(),
             "--threads",
             "2",
         ])
@@ -121,9 +149,9 @@ pub async fn start_proxy(dir: &std::path::Path) -> Proxy {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let p = Proxy { child, http: http_addr, https, admin };
+    let p = Proxy { child, http: http_addr, https, admin, admin_ca };
     for _ in 0..100 {
-        if http().get(format!("http://{admin}/healthz")).send().await.is_ok() {
+        if p.admin_client().get(format!("{}/healthz", p.admin_url())).send().await.is_ok() {
             return p;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -132,6 +160,22 @@ pub async fn start_proxy(dir: &std::path::Path) -> Proxy {
 }
 
 impl Proxy {
+    /// Admin API base URL (TLS; the certificate carries an IP SAN for 127.0.0.1).
+    pub fn admin_url(&self) -> String {
+        format!("https://{}", self.admin)
+    }
+
+    /// Client for the admin API with the same PQ-only TLS policy as the controller.
+    pub fn admin_client(&self) -> reqwest::Client {
+        let ca = std::fs::read_to_string(&self.admin_ca).unwrap();
+        reqwest::Client::builder()
+            .no_proxy()
+            .use_preconfigured_tls(rustgate_pqtls::client_config(rustgate_pqtls::KxPolicy::PqOnly, &ca, None).unwrap())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap()
+    }
+
     /// Send a request through the proxy with the given Host header.
     pub async fn get(&self, host: &str, path: &str) -> (u16, Value) {
         let r = http().get(format!("http://{}{}", self.http, path)).header("host", host).send().await.unwrap();
@@ -155,6 +199,7 @@ pub struct Env {
 }
 
 pub async fn start(profile: &str) -> Option<Env> {
+    rustgate_pqtls::install_default();
     let (_pool, url) = rustgate_storage::testing::fresh_db().await?;
     let tmp = tempfile::tempdir().unwrap();
     let key = tmp.path().join("master.key");
@@ -176,7 +221,9 @@ pub async fn start(profile: &str) -> Option<Env> {
         "--master-key-file",
         key.to_str().unwrap(),
         "--proxy-admin-url",
-        &format!("http://{}", proxy.admin),
+        &proxy.admin_url(),
+        "--proxy-admin-ca-file",
+        proxy.admin_ca.to_str().unwrap(),
         "--proxy-admin-token-file",
         tmp.path().join("proxy-token").to_str().unwrap(),
         "--profile",
