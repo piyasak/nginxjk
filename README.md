@@ -41,7 +41,31 @@ Linux x86_64 is tested. macOS should work for local runs, but this has not been 
 
 `make prereqs` checks that the tools are present.
 
-## Quick start
+## Install (one command)
+
+You only need Docker with Compose v2 and openssl. You don't need Rust, Node or PostgreSQL on the machine.
+
+```bash
+git clone https://github.com/piyasak/nginxjk.git rustgate && cd rustgate && ./install.sh
+```
+
+`./install.sh` runs these steps:
+1. It checks Docker and shows which Docker context it will use.
+2. It creates the secrets in `deploy/secrets/`, including the post-quantum admin-link certificate.
+3. It builds the images and starts the pilot stack from `deploy/compose.yaml`.
+4. It waits for the controller.
+5. It creates the first administrator with a random password, saved in `deploy/secrets/admin-password` (mode 0600).
+
+When it finishes, it prints the console address (http://127.0.0.1:8088). Sign in and follow the checklist on the Overview page.
+
+- `./install.sh --demo` gives a labelled demo instead, with fixture backends, a sample route and a simulated Swarm agent.
+- `./install.sh --admin-user NAME` picks the administrator's username.
+- Run `./install.sh` again to update. It keeps data, secrets and users.
+- To stop, run `docker compose -f deploy/compose.yaml --profile demo down`. Data is kept.
+
+It never touches a Swarm, and nothing in the stack mounts the Docker socket.
+
+## Quick start (development, without Docker)
 
 ```bash
 make demo
@@ -63,7 +87,7 @@ For a pilot-profile stack with no fixtures, where you create the first administr
 make dev
 ```
 
-With Docker Compose:
+The manual Compose steps, which `./install.sh` performs for you:
 
 ```bash
 make compose-up

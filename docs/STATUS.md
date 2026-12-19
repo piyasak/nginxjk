@@ -41,6 +41,8 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 
 - Security review of the branch (`/security-review`): no findings at the reporting bar. The one hardening note is acted on: nginx import now blocks mappings with authentication in effect (`auth_basic`, `auth_request`, `auth_jwt`, `ssl_verify_client`) instead of only flagging them, so a protected location can't become an open route (D-018, T21).
 
+- One-command install (D-021): `./install.sh` (also `make install`) checks Docker, creates the secrets, builds and starts the Compose stack, waits for the controller and creates the first administrator with a random password in `deploy/secrets/admin-password`. `--demo` starts the labelled demo instead. Verified against a fake `docker` CLI (test double in the scratchpad, no daemon contacted): fresh install, re-run keeps the admin, existing users, demo, Docker missing or not running, bad username. **Not run against real Docker**: the image build and Compose start are still unverified here (see Blocked).
+
 ## Last full verification (2026-12-19, after D-020)
 
 | Command | Result |
@@ -58,7 +60,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 | Item | Why it was not run | Command to run it |
 |---|---|---|
 | Live Swarm (SW-01/03/04 against real Docker) | No disposable lab cluster; the developer's Docker must not be touched | `RUSTGATE_TEST_SWARM_HOST=tcp://<lab>:2375 RUSTGATE_TEST_SWARM_CONFIRM=disposable make test-swarm` |
-| Docker image build and Compose run | Docker deliberately not contacted | `make compose-demo`, then the README checks |
+| Docker image build, Compose run and `./install.sh` end to end | Docker deliberately not contacted | `./install.sh` (or `./install.sh --demo`) on a machine with Docker, then sign in with `deploy/secrets/admin-password` |
 | Full-size section 7 gates | Takes about 12 minutes; the scaled versions pass | `make qg-full` |
 | Proxy performance gate | Needs a dedicated 4 vCPU / 8 GiB host | See `docs/pilot-report.md` |
 | Real-browser ML-KEM interop on the public listener | Only rustls clients with explicit groups were used | Open `https://<host>:8443` in current Chrome or Firefox and check `tls_group` in the proxy access log |

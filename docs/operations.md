@@ -20,6 +20,8 @@ No component mounts a Docker socket. The agent connects only to the endpoint giv
 
 ## 2. First start
 
+The quickest way is `./install.sh` in the repository root. It performs steps 1–3 below with Docker Compose: secrets, start, and a first administrator with a random password in `deploy/secrets/admin-password`. Then continue at step 4. Run it again to update; data, secrets and users are kept. `--demo` starts the labelled demo instead. The steps below are the manual path, for binaries or your own orchestration.
+
 1. Create the secrets with `scripts/gen-secrets.sh`. This writes the master key, the proxy admin token, the database password and the proxy admin TLS files (section 4b).
    The master key encrypts certificate private keys, webhook signing secrets and the internal CA key. Store it with your database backups: without it those secrets cannot be decrypted.
 2. Start the services. The controller applies migrations automatically at start-up.

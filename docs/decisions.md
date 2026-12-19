@@ -90,3 +90,11 @@ Requested after M5. Every TLS connection RustGate makes or accepts uses the hybr
 - **Not changed.** Certificates and signatures stay ECDSA/RSA: browsers and public CAs don't support ML-DSA certificates yet, and a quantum attacker can only forge authentication at handshake time, not retroactively. At-rest encryption is already AES-256-GCM with a 256-bit key. PostgreSQL TLS (sqlx) inherits pq-preferred, but whether ML-KEM is used depends on the server (OpenSSL 3.5+). This is not verified here, because the local database runs without TLS.
 - **Upgrade order.** Agents and collectors built before this change offer no ML-KEM, so the PQ-only agent listener refuses them. Upgrade them together with the controller.
 
+## D-021 One-command install (addition beyond P0)
+
+`./install.sh` wraps the documented Compose path so that a first install is a single command and needs only Docker, Compose v2 and openssl.
+- **Docker use is explicit and visible.** It runs only when the user runs it. It prints the Docker context it will use, and it fails with a clear message when Docker is missing or not running.
+- **No Swarm.** It never initializes or changes a Swarm, and nothing in the stack mounts the Docker socket.
+- **First administrator.** The bootstrap endpoint stays loopback-only. The installer calls `rustgate-controller bootstrap-admin` inside the controller container, as the manual steps do. The password is random (32 characters), written 0600 to `deploy/secrets/admin-password` and never printed. If users already exist, it reports that and changes nothing.
+- **Idempotent.** Secrets are kept, the stack is rebuilt in place, and the administrator is not recreated. A remote `curl | sh` installer would need published images and a public repository; neither exists yet, so it is not provided.
+
