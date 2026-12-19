@@ -187,6 +187,124 @@ test('AP-01 production activation needs an independent approver bound to the dig
   await expect(page.getByTestId('gateway-env')).toHaveText('production')
 })
 
+// WEB: the guided Websites flow for people who only know "this path goes to that server".
+const SITE = 'site.wizard.test'
+
+test('WEB-01 wizard: address, no HTTPS yet, two paths, go live through production approval, real traffic', async ({ page, browser }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Websites')
+  // Routes made on the Routes page show up as websites too.
+  await expect(page.locator('[data-testid=site-card][data-host="shop.e2e.test"]').getByTestId('site-status')).toHaveText('Live')
+  await page.getByTestId('add-site').click()
+  await page.getByTestId('site-host').fill(`https://${SITE}/`) // pasted URLs are cleaned up
+  await page.getByTestId('wizard-next').click()
+  await page.getByTestId('https-none').check()
+  await page.getByTestId('wizard-next').click()
+
+  await expect(page.getByTestId('path-prefix')).toHaveValue('/')
+  await page.getByTestId('server-url').fill(`http://${e2e.backendA}`)
+  await page.getByTestId('add-path').click()
+  await page.getByTestId('path-prefix').nth(1).fill('/api')
+  await page.getByTestId('server-url').nth(1).fill(e2e.backendB)
+  await page.getByTestId('path-box').nth(1).getByRole('checkbox', { name: /Remove the path/ }).check()
+  // The map follows the form: visitors → domain → two paths → two servers.
+  await expect(page.getByTestId('map-path')).toHaveCount(2)
+  await expect(page.getByTestId('map-server')).toHaveCount(2)
+  await expect(page.getByTestId('map-domain')).toContainText(SITE)
+  await page.getByTestId('wizard-next').click()
+
+  await expect(page.getByTestId('issue')).toHaveCount(0)
+  await page.getByTestId('save-golive').click()
+  // A production gateway: Go live sends the change for approval, it does not bypass it.
+  const result = page.getByTestId('go-live-result')
+  await expect(result).toContainText('Sent for approval')
+  expect((await proxyGet(SITE)).status).not.toBe(200)
+  await result.getByRole('link', { name: 'Open the change' }).click()
+  await expect(page).toHaveURL(/\/changes\//)
+  const changeUrl = page.url()
+  await expect(page.getByTestId('execute')).toHaveCount(0)
+
+  const second = await asUser(browser, APPROVER)
+  await second.page.goto(changeUrl)
+  await second.page.getByTestId('approve').click()
+  await expect(second.page.getByTestId('approvals')).toContainText('valid until')
+  await second.ctx.close()
+
+  await page.goto(changeUrl)
+  await page.getByTestId('execute').click()
+  expect(await waitForJob(page)).toBe('succeeded')
+  await expect.poll(async () => (await proxyGet(SITE, '/')).body, { timeout: 15_000 }).toContain('fixture backend a')
+  expect((await proxyGet(SITE, '/api/')).body).toContain('fixture backend b') // /api is removed before forwarding
+  await nav(page, 'Websites')
+  await expect(page.locator(`[data-testid=site-card][data-host="${SITE}"]`).getByTestId('site-status')).toHaveText('Live')
+})
+
+test('WEB-02 map editor: drag a server onto a path, move one, upload HTTPS, go live with approval', async ({ page, browser }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Websites')
+  await page.locator(`[data-testid=site-card][data-host="${SITE}"]`).getByTestId('edit-site').click()
+  await expect(page.getByTestId('site-editor')).toBeVisible()
+  const paths = page.getByTestId('map-path')
+  await expect(paths).toHaveCount(2)
+
+  // Drag "new server" from the palette onto the /api path and type where it is.
+  await page.getByTestId('palette-server').dragTo(paths.nth(1))
+  await expect(page.getByTestId('map-server')).toHaveCount(3)
+  await page.getByTestId('inspector-server').fill(e2e.backendA)
+  await expect(page.getByTestId('unsaved')).toBeVisible()
+  // Move backend B from /api to /: /api is then served by backend A only.
+  await page.getByTestId('map-server').filter({ hasText: e2e.backendB }).dragTo(paths.nth(0))
+  await expect(page.getByTestId('map-server')).toHaveCount(3)
+
+  // HTTPS by upload, then HTTP visitors are sent to HTTPS.
+  const dir = mkdtempSync(join(tmpdir(), 'rustgate-e2e-cert-'))
+  try {
+    const gen = spawnSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '90',
+      '-subj', `/CN=${SITE}`, '-addext', `subjectAltName=DNS:${SITE}`, '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { encoding: 'utf8' })
+    expect(gen.status, gen.stderr).toBe(0)
+    await page.getByTestId('map-domain').click()
+    await page.getByTestId('https-upload').check()
+    await page.getByTestId('cert-file').setInputFiles(join(dir, 'cert.pem'))
+    await page.getByTestId('key-file').setInputFiles(join(dir, 'key.pem'))
+    await page.getByTestId('cert-upload').click()
+    await expect(page.getByTestId('https-done')).toBeVisible()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  await page.getByTestId('https-only').check()
+  await expect(page.getByTestId('issue')).toHaveCount(0)
+
+  await page.getByTestId('save-golive').click()
+  const result = page.getByTestId('go-live-result')
+  await expect(result).toContainText('Sent for approval')
+  await result.getByRole('link', { name: 'Open the change' }).click()
+  await expect(page).toHaveURL(/\/changes\//)
+  const changeUrl = page.url()
+  const second = await asUser(browser, APPROVER)
+  await second.page.goto(changeUrl)
+  await second.page.getByTestId('approve').click()
+  await expect(second.page.getByTestId('approvals')).toContainText('valid until')
+  await second.ctx.close()
+  await page.goto(changeUrl)
+  await page.getByTestId('execute').click()
+  expect(await waitForJob(page)).toBe('succeeded')
+  await expect.poll(async () => (await proxyGet(SITE, '/')).status, { timeout: 15_000 }).toBe(308)
+})
+
+test('WEB-03 Thai and English switch for the website screens', async ({ page }) => {
+  await login(page, ADMIN)
+  await nav(page, 'Websites')
+  await page.getByTestId('lang-switch').click()
+  await expect(page.getByTestId('add-site')).toContainText('เพิ่มเว็บไซต์')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toContainText('เว็บไซต์')
+  await page.getByTestId('add-site').click()
+  await expect(page.getByTestId('site-wizard')).toHaveAttribute('lang', 'th')
+  await expect(page.getByTestId('wizard-next')).toHaveText('ถัดไป')
+  await page.getByTestId('lang-switch').click()
+  await expect(page.getByTestId('site-wizard')).toHaveAttribute('lang', 'en')
+  await expect(page.getByTestId('wizard-next')).toHaveText('Next')
+})
+
 test('SW-01 enroll a fixture agent over mTLS, see simulated inventory and scale with approval', async ({ page, browser }) => {
   await login(page, ADMIN)
   await nav(page, 'Swarm')

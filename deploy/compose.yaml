@@ -58,6 +58,9 @@ services:
       RUSTGATE_AGENT_SERVER_NAMES: controller,localhost
       RUSTGATE_COOKIE_SECURE: ${RUSTGATE_COOKIE_SECURE:-false}
       RUSTGATE_WEBHOOK_ALLOWLIST: ${RUSTGATE_WEBHOOK_ALLOWLIST:-}
+      # Automatic HTTPS stays off while empty. letsencrypt-staging, letsencrypt or an https://
+      # ACME directory turns it on; the CA must reach the proxy on public port 80 (docs/operations.md 4d).
+      RUSTGATE_ACME_DIRECTORY: ${RUSTGATE_ACME_DIRECTORY:-}
       RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
     ports:
       - "127.0.0.1:${RUSTGATE_CONSOLE_PORT:-8088}:8088"

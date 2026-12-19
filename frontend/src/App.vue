@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, logout, can } from './session'
+import { t } from './i18n'
 
 const router = useRouter()
 const route = useRoute()
@@ -11,6 +12,7 @@ watch(() => route.fullPath, () => (menuOpen.value = false))
 const nav = computed(() =>
   [
     { to: '/', label: 'Overview', show: true },
+    { to: '/websites', label: t('nav.websites'), show: can('view_routes') },
     { to: '/routes', label: 'Routes', show: can('view_routes') },
     { to: '/upstreams', label: 'Upstreams', show: can('view_routes') },
     { to: '/certificates', label: 'Certificates', show: can('view_routes') },

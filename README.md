@@ -8,6 +8,10 @@ It has four parts:
 - a manager-side Swarm agent that connects over mutual TLS
 - a Falco telemetry collector
 
+**Websites** is the simple way in, for people who only know "this path goes to that server". A 4-step wizard (address → HTTPS → where requests go → review) draws the result as a live map (Visitors → domain → paths → servers), and **Edit on map** changes an existing site by drag and drop. HTTPS can be automatic (Let's Encrypt via ACME, off until configured), uploaded, or added later. One **Go live** button publishes on a development gateway and sends the change for approval on a production gateway. These screens switch between English and Thai. This is an addition beyond P0; see `docs/operations.md` §4c–4d and D-022/D-023.
+
+![Websites wizard with the live map](docs/images/websites-wizard-map.png)
+
 The console can also import an existing nginx reverse-proxy configuration (**Import nginx**). It shows each site and location mapped from inbound request to outbound pool, with SSL and other settings, and creates the result as drafts. This is an addition beyond P0; see `docs/operations.md` §4a.
 
 Every TLS link uses the hybrid post-quantum key exchange **X25519MLKEM768** (ML-KEM-768 + X25519). Internal links (agents, collectors, controller → proxy admin API) accept nothing else. Public HTTPS prefers it and falls back to classical groups for older clients. See D-020 in `docs/decisions.md` and `docs/operations.md` §4b.
@@ -121,12 +125,13 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 
 ## Documentation
 
-- `docs/operations.md`: operator guide, nginx import (§4a), post-quantum TLS (§4b), configuration, migrations, backup and restore, upgrades
+- `docs/operations.md`: operator guide, nginx import (§4a), post-quantum TLS (§4b), Websites (§4c), automatic HTTPS (§4d), configuration, migrations, backup and restore, upgrades
 - `docs/threat-model.md`: assets, trust boundaries, threats and mitigations, residual risk
 - `docs/test-matrix.md`: requirement → test, with live versus fixture evidence marked
 - `docs/pilot-report.md`: section 7 measurements, the restore drill and known limitations
 - `docs/decisions.md`: design decisions and assumptions
 - `docs/user-journey.md` and `docs/user-journey.html`: first-time-use journey and UI map
 - `docs/ux/first-run/`: first-run usability review with real screenshots of the local app, an annotated UI map (`index.html`) and prioritised findings (`README.md`)
+- `docs/images/websites-*.png`: the Websites list, wizard, map editor and Thai screens
 - `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
 - `docs/STATUS.md`: milestone log and the commands that were run

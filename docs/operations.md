@@ -121,6 +121,36 @@ jq -r 'select(.target=="access") | .fields.tls_group' proxy.log | sort | uniq -c
 
 Certificates stay ECDSA/RSA. Only the key exchange is post-quantum.
 
+## 4c. Websites: the guided setup
+
+For people who know which path goes to which server but not proxies or pools (D-022). Open **Websites → Add a website**:
+
+1. **Address**: the domain visitors type, such as `shop.example.com`. A pasted URL is cleaned up.
+2. **HTTPS**: *Automatic* (when 4d is set up), *I have a certificate file* (certificate with chain, plus key), *Use a certificate already here*, or *Not now*. *Send all visitors to HTTPS* is on by default when there is a certificate.
+3. **Where requests go**: one box per path. `/` means "everything not matched by a longer path". List one or more servers per path as `http://10.0.0.5:8080`, `https://api.internal` or `10.0.0.5:8080`. Tick *Remove the path before sending* when the server expects `/users` rather than `/api/users`.
+4. **Review**, then **Save** (drafts only) or **Save and go live**.
+
+The map beside the form shows what visitors will get. Problems appear under the field they concern, for example a server outside the approved networks. Administrators get an *Approve 10.0.0.5/32* button for addresses that may be approved; others are told to ask an administrator.
+
+**Go live** on a development gateway publishes and waits for the result. On a production gateway it creates the publish change and stops: an independent approver approves it on the change page, then an operator executes it. Go live publishes every saved draft on the gateway, not only this website's.
+
+**Edit on map** opens the drag-and-drop editor. Drag *New path* onto the domain box, *New server* onto a path box, or an existing server onto another path to move it. Click a box to change it in the side panel. If someone else changed the website meanwhile, saving is refused and the editor offers to reload. **Remove** deletes the website's route drafts; the website keeps serving until the next publish.
+
+The language button switches these screens between English and ภาษาไทย.
+
+## 4d. Automatic HTTPS (ACME / Let's Encrypt)
+
+Off by default (D-023). To turn it on:
+
+1. Make the proxy's HTTP listener reachable from the internet on **port 80** for every website domain, and point each domain's DNS at it. The CA connects to `http://<domain>/.well-known/acme-challenge/...`. The Compose file publishes the proxy on 127.0.0.1 only. Change the `ports` mapping (or put a port-80 forwarder in front) when you are ready to serve real traffic.
+2. Set `RUSTGATE_ACME_DIRECTORY=letsencrypt-staging` on the controller and restart it. Staging certificates are not trusted by browsers but have generous limits, so you can test the whole path first. Switch to `letsencrypt` afterwards. A private CA works with an `https://` directory URL plus `RUSTGATE_ACME_CA_FILE`.
+3. As an administrator, open **Settings → Automatic HTTPS**, enter a contact e-mail and accept the CA's terms.
+4. In the wizard or the map editor, choose **Automatic** and press **Get certificate now**. The order usually takes under a minute. The controller logs and audits each step (`acme.order`); a failure shows a short reason, for example that the CA could not reach the gateway and port 80 should be checked.
+
+Certificates renew automatically 30 days before expiry. A renewal is a new certificate version: the website shows *Changed* until the next **Go live**, the same as a manual rotation, and an expiry alert fires if it is not published in time. Let's Encrypt rate limits apply per domain; after a failure the worker waits 6 hours before retrying.
+
+To test locally without the internet: `scripts/pebble-local.sh` (needs Go) builds Pebble and challtestsrv into `target/pebble`, and `RUSTGATE_REQUIRE_PEBBLE=1 cargo test -p rustgate-controller --test m8_acme` runs the full issue, serve and renew path against them.
+
 ## 5. Migrations
 
 - Migrations live in `migrations/` and are embedded in the controller binary. They are applied in order at every start (`sqlx` migrator, recorded in `_sqlx_migrations`).
