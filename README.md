@@ -138,6 +138,7 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 - `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
 - `docs/lab-testing.md`: real-world testing in GitHub Codespaces (`.devcontainer/`) and a disposable cloud lab (`deploy/compose.lab.yaml`): Docker install, Let's Encrypt, live Swarm, browsers, performance, Falco
 - `docs/STATUS.md`: milestone log and the commands that were run
+- `docs/editions-and-pricing.md`: proposed free and paid editions, pricing hypotheses, licensing and rollout (a proposal; nothing decided or built)
 - `site/` and `docs/landing-strategy.md`: the project landing page (English/Thai, no third-party requests), published to GitHub Pages by `.github/workflows/pages.yml`, and the reasoning behind its wording and donation approach
 
 ## Support the project
