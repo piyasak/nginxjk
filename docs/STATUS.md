@@ -81,6 +81,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
   - `make site-check` (`scripts/site-check.mjs`, also a CI step): Chromium at desktop and phone sizes in both languages; fails on console errors, outside requests, HTTP errors, broken images, horizontal overflow, missing Thai strings, a broken copy button, an unkept language choice, or a coffee button shown for a blank or invalid username. Run here: passed. It failed as expected when the overflow fix was reverted and when an external image was added. Found and fixed while checking: on phones the page was wider than the screen (the install command widened the one-column grid).
   - `.github/workflows/pages.yml` deploys `site/` on pushes to main. **Not run**: Pages is not enabled on the repository yet (Settings → Pages → Source: GitHub Actions).
 
+- Editions and pricing plan, on request: `docs/editions-and-pricing.md`. A proposal only: everything released stays Apache-2.0; paid editions (Business, Partner, Enterprise) are aimed at organizations and service providers; prices are hypotheses to test; licences verified offline and an expired licence never stops traffic. No paid feature is built, and the landing page wording is unchanged until a paid edition exists.
 ## Blocked or not run, and how to finish
 
 | Item | Why it was not run | Command to run it |
