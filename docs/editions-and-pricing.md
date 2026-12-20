@@ -106,6 +106,7 @@ Before each paid release, finish the real-world lab (`docs/lab-testing.md`). Sel
 The landing page currently says "RustGate is free and will stay free" and that coffee "does not buy support or features". When a paid edition exists, change them to:
 - "The core of RustGate is free and open source, and stays that way. Business, Partner and Enterprise editions add features for larger teams and service providers."
 - Keep the note that coffee is a thank-you and does not buy support or features.
+- Keep the line under the feature list, "Every feature on this page is free and open source under Apache-2.0", true: paid features go in the Editions section, never in that list.
 
 Also add a short "Editions" section with the matrix above, and say clearly in the README which features are in the free core.
 
