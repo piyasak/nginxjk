@@ -82,6 +82,8 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
   - `.github/workflows/pages.yml` deploys `site/` on pushes to main. **Not run**: Pages is not enabled on the repository yet (Settings → Pages → Source: GitHub Actions).
 
 - Editions and pricing plan, on request: `docs/editions-and-pricing.md`. A proposal only: everything released stays Apache-2.0; paid editions (Business, Partner, Enterprise) are aimed at organizations and service providers; prices are hypotheses to test; licences verified offline and an expired licence never stops traffic. No paid feature is built, and the landing page wording is unchanged until a paid edition exists.
+- Landing page published: the owner enabled GitHub Pages (Source: GitHub Actions) and re-ran the `pages` workflow; all steps passed and the `github-pages` deployment reports success at https://piyasak.github.io/nginxjk/ (checked through the GitHub API; this environment cannot open that host).
+- Workflow actions updated to their current major versions, which run on Node.js 24 (GitHub warned that the Node.js 20 versions are deprecated): `checkout` v7, `setup-node` v7, `upload-artifact` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5. `Swatinem/rust-cache@v2` already resolves to a Node.js 24 release. Versions were checked on each action's releases page and `action.yml`. The checkout v7 change that blocks fork code applies only to `pull_request_target` and `workflow_run`, which these workflows don't use.
 ## Blocked or not run, and how to finish
 
 | Item | Why it was not run | Command to run it |
@@ -93,7 +95,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 | Real-browser ML-KEM interop on the public listener | Only rustls clients with explicit groups were used | Open `https://<host>:8443` in current Chrome or Firefox and check `tls_group` in the proxy access log |
 | PostgreSQL over TLS with ML-KEM | The local database has no TLS | Point `RUSTGATE_DATABASE_URL` with `sslmode=require` at PostgreSQL built with OpenSSL 3.5+ |
 | Automatic HTTPS against Let's Encrypt | Needs a public domain and port 80; tests must not contact a real CA | Set `RUSTGATE_ACME_DIRECTORY=letsencrypt-staging`, open port 80 to the proxy, accept the terms in Settings, then Websites → Automatic → Get certificate now |
-| Landing page on GitHub Pages | Pages is not enabled; publishing needs the owner's decision | Settings → Pages → Source: GitHub Actions, then run the `pages` workflow; set `CONFIG.buyMeACoffee` in `site/app.js` to show the coffee buttons |
+| Buy Me a Coffee buttons on the landing page | The username is not known yet | Set `CONFIG.buyMeACoffee` in `site/app.js` and add `.github/FUNDING.yml` |
 | Live Falco and Docker events | No Falco daemon here | `rustgate-collector run --input /var/log/falco/events.json` on a lab node |
 
 ## Next tasks
