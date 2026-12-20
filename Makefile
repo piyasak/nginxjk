@@ -7,7 +7,7 @@ PG_START ?= scripts/pg-local.sh start >/dev/null
 TEST_ENV := RUSTGATE_REQUIRE_DB=1 RUSTGATE_TEST_DATABASE_URL=$(PG_URL)/postgres
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help prereqs build frontend dev demo test test-rust test-frontend lint e2e qg qg-full restore-drill \
+.PHONY: help prereqs build frontend dev demo test test-rust test-frontend lint e2e site-check qg qg-full restore-drill \
         openapi check-openapi down test-swarm install compose-up compose-demo compose-down ci
 
 help: ## List targets
@@ -51,6 +51,9 @@ e2e: build ## Browser tests against a fresh local stack (Playwright + bundled Ch
 	$(PG_START)
 	cd frontend && npx playwright test
 
+site-check: frontend/node_modules ## Browser check of the static landing page in site/ (no network)
+	node scripts/site-check.mjs
+
 qg: ## Scaled quality-gate measurements (also part of `make test`)
 	$(PG_START)
 	$(TEST_ENV) cargo test -p rustgate-controller --test quality_gates -- --nocapture
@@ -90,4 +93,4 @@ compose-demo: ## Compose stack with labelled demo fixtures and a fixture agent
 compose-down: ## Stop the Compose stack (keeps volumes)
 	$(COMPOSE) --profile demo down
 
-ci: lint test e2e check-openapi ## What CI runs
+ci: lint test e2e site-check check-openapi ## What CI runs

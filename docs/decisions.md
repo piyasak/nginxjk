@@ -126,3 +126,14 @@ Requested so the items CI can't cover can be tested for real. `docs/lab-testing.
 - **Cloud lab overlay** (`deploy/compose.lab.yaml`) is separate from the normal Compose file, so the default stays loopback-only. It publishes the proxy on 80/443 for Let's Encrypt and browsers, and the agent listener only on a private address that must be set explicitly (`RUSTGATE_LAB_PRIVATE_IP`, no default), with that address added to the agent certificate. The console stays on loopback behind an SSH tunnel.
 - **Docker API is never exposed.** The live Swarm test reaches the lab manager through an SSH tunnel to its socket; its existing guards (`CONFIRM=disposable`, the `rustgate.test=disposable` manager label, refusing the default local socket) are unchanged.
 - **Not run.** The devcontainer and the runbook were validated offline only; results go into the runbook's table and `docs/STATUS.md` when someone runs them.
+
+## D-025 Project landing page, license and donations
+
+Requested: "landing page, study and copy strategy with open source and donate coffee". Choices made with the user: Buy Me a Coffee, GitHub Pages, English + Thai, Apache-2.0. Reasoning for the wording is in `docs/landing-strategy.md`.
+- **License file.** `LICENSE` is the official Apache-2.0 text. `Cargo.toml` already declared Apache-2.0, but the repository had no license file.
+- **Static, same-origin page.** `site/` is plain HTML, CSS and JS with no build step and no framework, so it can't drift from a build pipeline and needs no secrets. The CSP allows only same-origin scripts, styles and images. There are no analytics, cookies, web fonts or third-party scripts; the language choice is the only stored value. English is written once in `index.html`; `app.js` holds the Thai strings and sets text with `textContent` only.
+- **Donation link only when configured.** The Buy Me a Coffee username is one setting in `site/app.js`. It must match `^[A-Za-z0-9_-]{1,64}$`; otherwise every coffee button stays hidden and has no `href`. The button is a plain link, not the provider's widget, so nothing is loaded from the provider until a visitor clicks. "Star on GitHub" is the primary call to action. Wording says donations do not buy support or features.
+- **Honest status.** The page lists what is checked on every change and what is not proven yet (multi-node lab, independent audit, macOS). No test counts or performance figures, which would go stale silently.
+- **Publishing needs the owner.** `.github/workflows/pages.yml` deploys `site/` on pushes to main that touch it, with `pages: write` and `id-token: write` only on the deploy job. It does nothing useful until the owner sets Pages to "GitHub Actions". `.github/FUNDING.yml` is not added until the username is known, because GitHub would show a broken Sponsor link.
+- **Tested in CI.** `make site-check` runs the page in Chromium (desktop and phone, both languages) with a local static server and no network access beyond 127.0.0.1.
+

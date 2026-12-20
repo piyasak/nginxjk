@@ -74,6 +74,13 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 | `docker compose -f deploy/compose.yaml config -q` with `DOCKER_HOST` pointed at a missing socket | pass (parsed offline; no daemon contacted) |
 | `scripts/test-swarm.sh` without lab configuration | refuses with exit 2, as intended |
 
+- Landing page and license (D-025), on request: "landing page, study and copy strategy with open source and donate coffee". Choices made with the user: Buy Me a Coffee, GitHub Pages, English + Thai, Apache-2.0.
+  - `LICENSE` added (official Apache-2.0 text; matches `license = "Apache-2.0"` in `Cargo.toml`).
+  - `site/`: static page (HTML, CSS, JS, WebP screenshots from `docs/images/`), strict CSP, no requests to other hosts, Thai/English switch kept in `localStorage`, copy buttons for the install commands. The Buy Me a Coffee username is one setting (`CONFIG.buyMeACoffee`), currently empty, so the coffee buttons are hidden.
+  - `docs/landing-strategy.md`: audience, page patterns, donation approach, copy rules, privacy, measuring success.
+  - `make site-check` (`scripts/site-check.mjs`, also a CI step): Chromium at desktop and phone sizes in both languages; fails on console errors, outside requests, HTTP errors, broken images, horizontal overflow, missing Thai strings, a broken copy button, an unkept language choice, or a coffee button shown for a blank or invalid username. Run here: passed. It failed as expected when the overflow fix was reverted and when an external image was added. Found and fixed while checking: on phones the page was wider than the screen (the install command widened the one-column grid).
+  - `.github/workflows/pages.yml` deploys `site/` on pushes to main. **Not run**: Pages is not enabled on the repository yet (Settings → Pages → Source: GitHub Actions).
+
 ## Blocked or not run, and how to finish
 
 | Item | Why it was not run | Command to run it |
@@ -85,6 +92,7 @@ This is the resume point for future sessions. `docs/test-matrix.md` lists the ev
 | Real-browser ML-KEM interop on the public listener | Only rustls clients with explicit groups were used | Open `https://<host>:8443` in current Chrome or Firefox and check `tls_group` in the proxy access log |
 | PostgreSQL over TLS with ML-KEM | The local database has no TLS | Point `RUSTGATE_DATABASE_URL` with `sslmode=require` at PostgreSQL built with OpenSSL 3.5+ |
 | Automatic HTTPS against Let's Encrypt | Needs a public domain and port 80; tests must not contact a real CA | Set `RUSTGATE_ACME_DIRECTORY=letsencrypt-staging`, open port 80 to the proxy, accept the terms in Settings, then Websites → Automatic → Get certificate now |
+| Landing page on GitHub Pages | Pages is not enabled; publishing needs the owner's decision | Settings → Pages → Source: GitHub Actions, then run the `pages` workflow; set `CONFIG.buyMeACoffee` in `site/app.js` to show the coffee buttons |
 | Live Falco and Docker events | No Falco daemon here | `rustgate-collector run --input /var/log/falco/events.json` on a lab node |
 
 ## Next tasks
