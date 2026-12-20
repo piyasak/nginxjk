@@ -40,6 +40,8 @@ jobs:
         run: cd frontend && npx playwright install --with-deps chromium
       - name: Browser workflows (Playwright)
         run: make e2e
+      - name: Landing page check
+        run: make site-check
       - name: Restore drill
         run: make restore-drill
       - name: Live Swarm test is opt-in

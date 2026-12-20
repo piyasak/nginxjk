@@ -1,5 +1,7 @@
 # RustGate
 
+Open source under the [Apache-2.0 license](LICENSE). Project page: https://piyasak.github.io/nginxjk/ (served from `site/` once GitHub Pages is enabled).
+
 RustGate is a self-hosted gateway and operations console for a small Docker Swarm estate.
 It has four parts:
 
@@ -136,3 +138,14 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 - `tests/fixtures/nginx/site.conf`: a sample nginx file to try the importer with
 - `docs/lab-testing.md`: real-world testing in GitHub Codespaces (`.devcontainer/`) and a disposable cloud lab (`deploy/compose.lab.yaml`): Docker install, Let's Encrypt, live Swarm, browsers, performance, Falco
 - `docs/STATUS.md`: milestone log and the commands that were run
+- `site/` and `docs/landing-strategy.md`: the project landing page (English/Thai, no third-party requests), published to GitHub Pages by `.github/workflows/pages.yml`, and the reasoning behind its wording and donation approach
+
+## Support the project
+
+RustGate is free and stays free. Starring the repository helps others find it. You can also report problems, send pull requests, or run the lab runbook (`docs/lab-testing.md`) and share the results.
+
+A Buy Me a Coffee button appears on the project page once the maintainer's username is set in `site/app.js` (`CONFIG.buyMeACoffee`). With the same username, `.github/FUNDING.yml` (`buy_me_a_coffee: <username>`) adds a Sponsor button to the repository. Donations are optional and do not buy support or features.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
