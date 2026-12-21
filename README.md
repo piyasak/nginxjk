@@ -42,6 +42,7 @@ Every TLS link uses the hybrid post-quantum key exchange **X25519MLKEM768** (ML-
 - PostgreSQL 16 server binaries (`initdb`, `pg_ctl`). `scripts/pg-local.sh` runs a disposable instance in `.data/pg` on 127.0.0.1:55432
 - python3 and openssl, used by the scripts
 - Docker with Compose v2, only for the `compose-*` targets. Nothing else connects to Docker.
+- https://nickjanetakis.com/blog/install-the-latest-version-of-docker-compose-v2
 
 Linux x86_64 is tested. macOS should work for local runs, but this has not been verified. Windows is not supported.
 
