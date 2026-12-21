@@ -1,0 +1,23 @@
+# LAN overlay: lets other computers on your local network open the websites RustGate serves.
+# The easy way is the installer, which also remembers the address for later runs:
+#
+#   ./install.sh --lan 192.168.1.50          # this machine's LAN address (private IPv4 only)
+#   ./install.sh --no-lan                    # back to this machine only
+#
+# By hand (RUSTGATE_LAN_IP can also live in deploy/.env):
+#   RUSTGATE_LAN_IP=192.168.1.50 docker compose -f deploy/compose.yaml -f deploy/compose.lan.yaml up -d
+#
+# What changes: the proxy's HTTP and HTTPS ports are ALSO published on that one address, so
+# visitors on the LAN reach http://<address>:8080 and https://<address>:8443. The loopback
+# ports stay. Nothing else is published on the LAN:
+#   - the console stays on 127.0.0.1:8088 (no built-in TLS); from another computer use an SSH
+#     tunnel: ssh -N -L 8088:127.0.0.1:8088 <user>@<address>, then open http://localhost:8088
+#   - the proxy admin API, the database and the agent listener are not published at all.
+# Docker-published ports bypass host firewalls such as ufw: anyone who can reach the address
+# can reach these two ports. Don't forward them from your router unless you mean to.
+# Automatic HTTPS (Let's Encrypt) does not work on a LAN-only address; upload a certificate.
+services:
+  proxy:
+    ports:
+      - "${RUSTGATE_LAN_IP:?set RUSTGATE_LAN_IP to this machine's LAN address}:${RUSTGATE_HTTP_PORT:-8080}:8080"
+      - "${RUSTGATE_LAN_IP:?set RUSTGATE_LAN_IP to this machine's LAN address}:${RUSTGATE_HTTPS_PORT:-8443}:8443"

@@ -4,7 +4,8 @@
 // phone sizes in English and Thai, and fails on: console errors, page errors,
 // requests to any other host, HTTP errors, broken images, horizontal overflow,
 // missing Thai strings, a broken copy button, a language choice that is not
-// kept, or a coffee button shown while its username setting is blank or invalid.
+// kept, or coffee buttons that don't match the username setting (shown only for
+// a valid username, hidden with no link when it is blank or invalid).
 // Usage: node scripts/site-check.mjs [screenshot-dir]
 import { createRequire } from 'node:module';
 import http from 'node:http';
@@ -20,6 +21,12 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 let coffeeOverride = null; // when set, app.js is served with this username
+const COFFEE_SETTING = /buyMeACoffee: '([^'\\]*)',/;
+const configured = fs.readFileSync(path.join(root, 'app.js'), 'utf8').match(COFFEE_SETTING);
+if (!configured) throw new Error('buyMeACoffee setting not found in site/app.js');
+const configuredHref = /^[A-Za-z0-9_-]{1,64}$/.test(configured[1].trim())
+  ? `https://www.buymeacoffee.com/${configured[1].trim()}`
+  : null;
 
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html');
@@ -31,7 +38,7 @@ const server = http.createServer((req, res) => {
   }
   let body = fs.readFileSync(file);
   if (coffeeOverride !== null && rel === '/app.js') {
-    body = body.toString().replace("buyMeACoffee: '',", `buyMeACoffee: ${JSON.stringify(coffeeOverride)},`);
+    body = body.toString().replace(COFFEE_SETTING, `buyMeACoffee: ${JSON.stringify(coffeeOverride)},`);
   }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
   res.end(body);
@@ -84,7 +91,9 @@ const en = await visit('desktop-en', { ...desktop, locale: 'en-US' }, async (pag
 });
 if (en.info.lang !== 'en') problems.push('desktop-en: expected English for an English browser');
 if (!String(en.result).endsWith('./install.sh')) problems.push(`copy button copied ${JSON.stringify(en.result)}`);
-if (en.info.coffee.some((c) => c.shown || c.href !== null)) problems.push('coffee button shown while the username is blank');
+if (en.info.coffee.length !== 2 || en.info.coffee.some((c) => c.shown !== Boolean(configuredHref) || c.href !== configuredHref)) {
+  problems.push(`coffee buttons ${JSON.stringify(en.info.coffee)} don't match the setting (expected ${configuredHref})`);
+}
 
 const sw = await visit('desktop-th', { ...desktop, locale: 'en-US' }, (page) => page.click('[data-lang="th"]'));
 if (sw.info.lang !== 'th') problems.push('desktop-th: the switch did not change the language');
@@ -103,7 +112,7 @@ await visit('phone-en', { ...devices['iPhone 13'], locale: 'en-GB' });
   await context.close();
 }
 
-for (const [user, href] of [['example_user', 'https://www.buymeacoffee.com/example_user'], ['bad/name', null], ['x" onclick="y', null]]) {
+for (const [user, href] of [['example_user', 'https://www.buymeacoffee.com/example_user'], ['', null], ['bad/name', null], ['x" onclick="y', null]]) {
   coffeeOverride = user;
   const { info } = await visit(`coffee-${href ? 'set' : 'invalid'}`, { ...desktop, locale: 'en-US' });
   const ok = info.coffee.length === 2 && info.coffee.every((c) => c.shown === Boolean(href) && c.href === href);
