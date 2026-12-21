@@ -4,6 +4,9 @@
 #   ./install.sh                 pilot stack (real inputs only), first administrator created
 #   ./install.sh --demo          labelled demo stack with fixture backends and a fixture agent
 #   ./install.sh --admin-user ops
+#   ./install.sh --lan 192.168.1.50   also serve websites to your local network on that address
+#   ./install.sh --lan auto          the same, using this machine's only LAN address
+#   ./install.sh --no-lan            back to this machine only (the default)
 #
 # What it does, in order:
 #   1. checks Docker, Docker Compose v2 and openssl, and shows which Docker it will use
@@ -13,7 +16,9 @@
 #   5. creates the first administrator with a random password, saved to
 #      deploy/secrets/admin-password (mode 0600), and prints where to sign in
 #
-# Running it again updates the stack and keeps data, secrets and users.
+# Running it again updates the stack and keeps data, secrets and users. The --lan choice is
+# saved in deploy/.env (RUSTGATE_LAN_IP) and kept until --no-lan. The console never leaves
+# 127.0.0.1; from another computer use the SSH tunnel printed at the end.
 # Stop:      docker compose -f deploy/compose.yaml --profile demo down   (data kept)
 # This script uses only the Docker you run it against. It never initializes or changes a
 # Swarm, and nothing in the stack mounts the Docker socket.
@@ -23,13 +28,17 @@ COMPOSE_FILE="$ROOT/deploy/compose.yaml"
 SECRETS="$ROOT/deploy/secrets"
 PROFILE=pilot
 ADMIN_USER=admin
+LAN_ARG=""   # an address, "auto", "off" (--no-lan) or empty (keep the saved choice)
+ENV_FILE="$ROOT/deploy/.env"
 WAIT_SECS="${RUSTGATE_INSTALL_WAIT_SECS:-600}"
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --demo) PROFILE=demo ;;
     --admin-user) [ $# -ge 2 ] || { echo "--admin-user needs a name" >&2; exit 2; }; ADMIN_USER="$2"; shift ;;
+    --lan) [ $# -ge 2 ] || { echo "--lan needs this machine's LAN address, or 'auto'" >&2; exit 2; }; LAN_ARG="$2"; shift ;;
+    --no-lan) LAN_ARG=off ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1 (see ./install.sh --help)" >&2; exit 2 ;;
   esac
@@ -52,10 +61,12 @@ docker info >/dev/null 2>&1 || fail "Docker is installed but not reachable. Star
 echo "Docker context: $(docker context show 2>/dev/null || echo default)  ($(docker compose version --short 2>/dev/null || echo compose v2))"
 
 compose() {
+  local files=(-f "$COMPOSE_FILE")
+  [ -z "$LAN_IP" ] || files+=(-f "$ROOT/deploy/compose.lan.yaml")
   if [ "$PROFILE" = demo ]; then
-    RUSTGATE_PROFILE=demo docker compose -f "$COMPOSE_FILE" --profile demo "$@"
+    RUSTGATE_LAN_IP="$LAN_IP" RUSTGATE_PROFILE=demo docker compose "${files[@]}" --profile demo "$@"
   else
-    docker compose -f "$COMPOSE_FILE" "$@"
+    RUSTGATE_LAN_IP="$LAN_IP" docker compose "${files[@]}" "$@"
   fi
 }
 # Ports as Compose will publish them (deploy/.env or the environment override the defaults).
@@ -67,6 +78,56 @@ env_port() {
 CONSOLE_PORT="$(env_port RUSTGATE_CONSOLE_PORT 8088)"
 HTTP_PORT="$(env_port RUSTGATE_HTTP_PORT 8080)"
 HTTPS_PORT="$(env_port RUSTGATE_HTTPS_PORT 8443)"
+
+# ---------------------------------------------------------------- LAN address (optional)
+# IPv4 addresses on this machine's own network interfaces, skipping Docker and VM bridges.
+host_ipv4s() {
+  if command -v ip >/dev/null 2>&1; then
+    ip -4 -o addr show scope global 2>/dev/null |
+      awk '$2 !~ /^(docker|br-|veth|virbr|cni|flannel|cali|vxlan)/ {split($4, a, "/"); print a[1]}'
+  elif command -v hostname >/dev/null 2>&1; then
+    hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+([.][0-9]+){3}$' || true
+  fi
+}
+is_private_ipv4() {
+  local a b c d
+  [[ "$1" =~ ^([0-9]{1,3})[.]([0-9]{1,3})[.]([0-9]{1,3})[.]([0-9]{1,3})$ ]] || return 1
+  a=$((10#${BASH_REMATCH[1]})) b=$((10#${BASH_REMATCH[2]})) c=$((10#${BASH_REMATCH[3]})) d=$((10#${BASH_REMATCH[4]}))
+  [ "$a" -le 255 ] && [ "$b" -le 255 ] && [ "$c" -le 255 ] && [ "$d" -le 255 ] || return 1
+  [ "$a" = 10 ] || { [ "$a" = 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } || { [ "$a" = 192 ] && [ "$b" = 168 ]; }
+}
+private_host_ipv4s() { host_ipv4s | while read -r ip; do if is_private_ipv4 "$ip"; then echo "$ip"; fi; done; }
+saved_lan_ip() { if [ -f "$ENV_FILE" ]; then sed -n 's/^RUSTGATE_LAN_IP=//p' "$ENV_FILE" | tail -n 1; fi; }
+save_lan_ip() {  # rewrite deploy/.env without RUSTGATE_LAN_IP lines, then add the new value
+  local tmp="$ENV_FILE.tmp.$$"
+  { if [ -f "$ENV_FILE" ]; then grep -v '^RUSTGATE_LAN_IP=' "$ENV_FILE" || true; fi
+    if [ -n "$1" ]; then echo "RUSTGATE_LAN_IP=$1"; fi; } > "$tmp"
+  mv "$tmp" "$ENV_FILE"
+}
+
+case "$LAN_ARG" in
+  off) LAN_IP="" ;;
+  "") LAN_IP="${RUSTGATE_LAN_IP:-$(saved_lan_ip)}" ;;
+  auto)
+    mapfile -t found < <(private_host_ipv4s)
+    case "${#found[@]}" in
+      1) LAN_IP="${found[0]}"; echo "Using this machine's LAN address: $LAN_IP" ;;
+      0) fail "no private LAN address found on this machine. Pass it explicitly: ./install.sh --lan <address>" ;;
+      *) fail "this machine has several LAN addresses (${found[*]}). Choose one: ./install.sh --lan <address>" ;;
+    esac ;;
+  *) LAN_IP="$LAN_ARG" ;;
+esac
+if [ -n "$LAN_IP" ]; then
+  is_private_ipv4 "$LAN_IP" || fail "--lan accepts a private IPv4 address only (10.x.x.x, 172.16-31.x.x or 192.168.x.x), got '$LAN_IP'. For a public server see docs/lab-testing.md."
+  mapfile -t mine < <(host_ipv4s)
+  if [ "${#mine[@]}" -gt 0 ]; then
+    printf '%s\n' "${mine[@]}" | grep -qxF "$LAN_IP" || fail "$LAN_IP is not an address of this machine. Its addresses: ${mine[*]}"
+  else
+    echo "note: could not list this machine's addresses to check $LAN_IP"
+  fi
+  echo "LAN: websites will also be served on $LAN_IP (the console stays on this machine)"
+fi
+if [ -n "$LAN_ARG" ]; then save_lan_ip "$LAN_IP"; fi
 
 # ---------------------------------------------------------------- 2. secrets
 step "Creating secrets in deploy/secrets (existing ones are kept)"
@@ -135,6 +196,20 @@ RustGate is running ($PROFILE profile).
   Username   $ADMIN_USER
   Password   $ADMIN_NOTE
   Proxy      http://127.0.0.1:$HTTP_PORT  and  https://127.0.0.1:$HTTPS_PORT
+EOF
+if [ -n "$LAN_IP" ]; then
+  cat <<EOF
+  LAN        http://$LAN_IP:$HTTP_PORT  and  https://$LAN_IP:$HTTPS_PORT  (websites only; ./install.sh --no-lan turns it off)
+             On other computers, point each website's domain at $LAN_IP (DNS or the hosts file).
+EOF
+fi
+TUNNEL_USER="${SUDO_USER:-$(id -un)}"
+TUNNEL_HOST="${LAN_IP:-<address-of-this-machine>}"
+cat <<EOF
+
+The console is only on this machine. From another computer, open an SSH tunnel there:
+  ssh -N -L $CONSOLE_PORT:127.0.0.1:$CONSOLE_PORT $TUNNEL_USER@$TUNNEL_HOST
+then browse to http://localhost:$CONSOLE_PORT on that computer.
 
 Sign in, then follow the checklist on the Overview page to publish your first route.
 Keep deploy/secrets/ safe and back up master.key with the database (docs/operations.md §6).

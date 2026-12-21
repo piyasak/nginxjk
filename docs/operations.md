@@ -34,6 +34,16 @@ The quickest way is `./install.sh` in the repository root. It performs steps 1�
    Until the first revision is published, **Overview** shows a five-step checklist (networks → pool → route → publish → test request). Each step is ticked from real state, and the proxy shows *waiting for first publish* instead of a failure.
 6. The gateway starts in `development`. When it is ready for production, propose **production activation** from the same page. A second administrator must approve it, and from then on every publish and rollback requires independent approval.
 
+## 2a. Reaching RustGate from other computers
+
+Compose publishes every port on `127.0.0.1` only (D-026).
+
+- **Console (8088):** stays on loopback. It has no built-in TLS, and the session cookie is not marked Secure in the default Compose settings, so serving it on a network would send passwords in clear text. Use an SSH tunnel from the other computer: `ssh -N -L 8088:127.0.0.1:8088 <user>@<address>`, then http://localhost:8088. To serve the console on a network properly, put a TLS-terminating reverse proxy in front of it and set `RUSTGATE_COOKIE_SECURE=true`.
+- **Websites on a LAN:** `./install.sh --lan <address>` (or `--lan auto`) adds `deploy/compose.lan.yaml`, which also publishes the proxy's HTTP and HTTPS ports on that one address. The address is saved as `RUSTGATE_LAN_IP` in `deploy/.env` and reused until `./install.sh --no-lan`. The installer accepts only a private IPv4 address that belongs to this machine; `auto` picks the machine's only private address and ignores Docker and VM bridges. By hand: `RUSTGATE_LAN_IP=<address> docker compose -f deploy/compose.yaml -f deploy/compose.lan.yaml up -d`. Running `docker compose -f deploy/compose.yaml up -d` alone removes the LAN ports again.
+- **Name resolution:** RustGate routes by host name, so on the visiting computer each website's domain must resolve to the LAN address (local DNS, or the hosts file: `192.168.1.50 shop.example.com`).
+- **Firewalls:** Docker-published ports bypass host firewalls such as `ufw`. Anyone who can reach the address can reach the two proxy ports. Don't forward them from your router unless you mean to publish the sites.
+- **Not on the LAN:** the proxy admin API, the database and the agent listener are never published. Automatic HTTPS needs public port 80, so on a LAN-only address upload a certificate or add HTTPS later. A public server uses `deploy/compose.lab.yaml` instead (`docs/lab-testing.md`).
+
 ## 3. Enrolling a Swarm agent and a collector
 
 1. In **Swarm**, register the cluster (environment and maximum replicas).

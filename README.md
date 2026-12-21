@@ -66,10 +66,24 @@ When it finishes, it prints the console address (http://127.0.0.1:8088). Sign in
 
 - `./install.sh --demo` gives a labelled demo instead, with fixture backends, a sample route and a simulated Swarm agent.
 - `./install.sh --admin-user NAME` picks the administrator's username.
+- `./install.sh --lan 192.168.1.50` (or `--lan auto`) also serves your websites to other computers on your local network, on that address. `./install.sh --no-lan` turns it off. The choice is remembered for later runs. See "Using RustGate from another computer" below.
 - Run `./install.sh` again to update. It keeps data, secrets and users.
 - To stop, run `docker compose -f deploy/compose.yaml --profile demo down`. Data is kept.
 
 It never touches a Swarm, and nothing in the stack mounts the Docker socket.
+
+### Using RustGate from another computer
+
+Everything is published on `127.0.0.1` by default, so only the machine running RustGate can reach it.
+
+- **The console** stays on that machine, because it has no HTTPS of its own. From another computer, open an SSH tunnel and leave it running (Windows 10/11 PowerShell, macOS and Linux all include `ssh`; the RustGate machine needs an SSH server, e.g. `sudo apt install openssh-server`):
+
+  ```bash
+  ssh -N -L 8088:127.0.0.1:8088 youruser@192.168.1.50
+  ```
+
+  Then open http://localhost:8088 on that computer. The installer prints this command with your details at the end.
+- **Your websites** (the proxy) can be opened to your local network with `./install.sh --lan <this machine's LAN address>` or `--lan auto`. Visitors then use `http://<address>:8080` and `https://<address>:8443`. Each website's domain must point at that address on the visiting computer (your DNS, or a line in its hosts file). Only private addresses (10.x, 172.16–31.x, 192.168.x) are accepted, and only ones this machine has. Docker-published ports bypass host firewalls such as `ufw`. Automatic HTTPS (Let's Encrypt) can't work on a LAN-only address; upload a certificate or choose "later". For a public server, see `docs/lab-testing.md`.
 
 ## Quick start (development, without Docker)
 
