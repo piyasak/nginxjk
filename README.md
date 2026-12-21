@@ -145,7 +145,7 @@ CI (`.github/workflows/ci.yml`) runs lint, test, check-openapi, e2e and the rest
 
 RustGate is free and stays free. Starring the repository helps others find it. You can also report problems, send pull requests, or run the lab runbook (`docs/lab-testing.md`) and share the results.
 
-A Buy Me a Coffee button appears on the project page once the maintainer's username is set in `site/app.js` (`CONFIG.buyMeACoffee`). With the same username, `.github/FUNDING.yml` (`buy_me_a_coffee: <username>`) adds a Sponsor button to the repository. Donations are optional and do not buy support or features.
+You can also buy the maintainer a coffee at https://www.buymeacoffee.com/JKWEBNGINX, from the project page or the repository's Sponsor button. The username is set in `site/app.js` (`CONFIG.buyMeACoffee`) and `.github/FUNDING.yml`. Donations are optional and do not buy support or features.
 
 ## License
 

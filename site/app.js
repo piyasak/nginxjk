@@ -8,7 +8,7 @@ const CONFIG = {
   repo: 'piyasak/nginxjk',
   // Your Buy Me a Coffee username (the part after buymeacoffee.com/).
   // While this is empty, every coffee button stays hidden.
-  buyMeACoffee: '',
+  buyMeACoffee: 'JKWEBNGINX',
 };
 // ----------------------------------------------------------------------------
 

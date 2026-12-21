@@ -31,7 +31,7 @@ The first reader decides the tone, because the product exists for them. Technica
 - **Plain link, no widget.** The button is an ordinary link styled on the page. No Buy Me a Coffee script, iframe or logo is loaded, so the page keeps its strict Content-Security-Policy and makes no third-party requests until someone clicks.
 - **Wording.** "RustGate is free and will stay free. If it saves you time, you can help keep it maintained." It is followed by "Coffee is optional and does not buy support or features", which avoids implying a support contract.
 - **Star first.** "Star on GitHub" is the primary button: it is free and helps others find the project. Coffee is the secondary button.
-- **GitHub Sponsor button.** Once the username is known, add `.github/FUNDING.yml` with `buy_me_a_coffee: <username>`, so GitHub shows a Sponsor button on the repository too.
+- **GitHub Sponsor button.** `.github/FUNDING.yml` (`buy_me_a_coffee: JKWEBNGINX`) makes GitHub show a Sponsor button on the repository too. If the username changes, change it in both places.
 - **What we avoid:** guilt wording, pop-ups, fake goals or progress bars, paywalled features, and implying that donors get priority on security fixes.
 
 ## 4. Copy rules
